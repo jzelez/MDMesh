@@ -29,7 +29,7 @@ Advertised only when the device has a working strategy for it (`CapabilityRegist
 | `kioskLockTask` | COSU lock-task kiosk | 24 | Planned: not advertised; kiosk commands are ungated (see below). |
 | `passwordComplexity` | password policy | 31 | Planned: not advertised yet. setRequiredPasswordComplexity (setPasswordQuality deprecated @26) |
 | `systemUpdatePolicy` | OS update windows | 24 | Planned: not advertised yet. |
-| `factoryResetProtection` | FRP policy | 30 | setFactoryResetProtectionPolicy; does not *prevent* a wipe, it decides whether a wiped device demands a Google account. Not implemented. |
+| `factoryResetProtection` | Enterprise factory reset protection | 30 | 1.13. `setFactoryResetProtectionPolicy`; does not *prevent* a wipe, it decides which Google accounts a device asks for after an untrusted reset (recovery mode, fastboot). Device Owner only, advertised only when the platform has an FRP agent (Google Play services). Set by the optional `config.apply.factoryResetProtection` section, sent only to agents advertising it; not a toggle, so `policy.apply` reports it `unsupported` ([design](../docs/factory-reset-protection.md)). |
 
 A config.apply document can also carry a server plugin's keys, `x.<pluginId>.<key>` (`policies.x.netaccess.vpn`,
 from a `DesiredConfigContributor`, web/EXTENDING.md). They are not capability keys: an agent without a toggle
@@ -111,7 +111,7 @@ can arrive first or alone. Agents must not rely on the order: each command stand
 | `device.ring` | `device.ring` | `{ durationMs? }` |
 | `device.ringStop` | `device.ringStop` | none |
 | `device.passcodeReset` | `device.passcodeReset` | `{ newPassword }` (empty clears it) |
-| `device.wipe` | `device.wipe` | none |
+| `device.wipe` | `device.wipe` | none, or `{ resetProtection: "clear" }` (1.13): also clear the factory reset protection policy and wipe with `WIPE_RESET_PROTECTION_DATA`; absent or any other value keeps it (older agents ignore the payload) |
 | `device.powerMode` | `device.powerMode` | `{ mode: "adaptive" \| "alwaysOn" }` |
 | `device.locationMode` | `device.locationMode` (`device.locationOff` for `off`) | `{ mode: "passive" \| "active" \| "off" }`; `off` (1.4) reads no location at all |
 | `app.launch` | — | `{ packageName, activity? }`. Planned: no agent handler yet (a device replies `unsupported`). |
