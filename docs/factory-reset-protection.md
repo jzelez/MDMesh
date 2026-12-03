@@ -1,6 +1,7 @@
 # Factory reset protection (FRP)
 
-**Status**: In progress (protocol 1.13)
+**Status**: Implemented, verified on one tablet (protocol 1.13). The `FRP_CONFIG_CHANGED` broadcast is sent but its
+effect is not observable on a device.
 
 A device owner can make a reset device ask, during setup, for one of the organization's Google accounts
 (`DevicePolicyManager.setFactoryResetProtectionPolicy`, Android 11 / API 30). A thief who resets a tablet from recovery
@@ -112,3 +113,17 @@ Optional payload (older agents ignore it and keep FRP, as before):
 - `configStatus` gains `resetProtectionNotEnforced` (boolean): true when the configuration's document carries a
   non-empty `accounts` list and the device lacks `policy.factoryResetProtection`, and `resetProtectionSupported`
   (boolean): true when the device advertises it (the console offers the wipe's clear option only then).
+
+## Verified
+
+On an Oukitel RT8 (`RT8_EEA`, Play Protect certified, Android 14), with a fork build carrying the same change,
+2026-12-03:
+
+- The agent advertised `factoryResetProtection`; config.apply reported it `applied`.
+- Reset from recovery mode: setup asked for a Google account. Another account was refused ("sign in with one of the
+  owner's accounts"); the listed one unlocked setup.
+- Reset from Settings: no account asked.
+- `device.wipe` with `{"resetProtection":"clear"}` while FRP was on: setup asked for no account.
+- Not tried: a `device.wipe` that keeps FRP while it is on (expected to ask, as the FRP data stays).
+- With the accounts stored as JSON (an ID and an email each), FRP stayed `applied` and config.apply carried the IDs
+  only.
