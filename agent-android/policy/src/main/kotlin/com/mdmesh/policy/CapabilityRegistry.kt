@@ -8,6 +8,8 @@ import com.mdmesh.policy.camera.CameraPolicyFactory
 import com.mdmesh.policy.factoryreset.FactoryResetPolicy
 import com.mdmesh.policy.factoryreset.FactoryResetKioskHold
 import com.mdmesh.policy.factoryreset.FactoryResetPolicyFactory
+import com.mdmesh.policy.factoryreset.FactoryResetProtection
+import com.mdmesh.policy.factoryreset.UnsupportedFactoryResetProtection
 import com.mdmesh.policy.factoryreset.FactoryResetWipeHold
 import com.mdmesh.policy.location.LocationServicesPolicy
 import com.mdmesh.policy.location.LocationServicesPolicyFactory
@@ -50,6 +52,8 @@ class CapabilityRegistry(
     private val wipeHold: FactoryResetWipeHold = FactoryResetWipeHold(),
     /** Holds Factory reset: Block on while the device is in kiosk (the kiosk guard). */
     private val kioskHold: FactoryResetKioskHold = FactoryResetKioskHold.None,
+    /** `factoryResetProtection`: advertised while supported, never a toggle (`policy.apply` stays unsupported). */
+    private val resetProtection: FactoryResetProtection = UnsupportedFactoryResetProtection,
 ) {
 
     /** Probe errors, logged once per key and error class per interval, plus the recovery. */
@@ -97,9 +101,32 @@ class CapabilityRegistry(
      * registered strategies, so it can never drift from what can actually be applied.
      * A key whose check threw on this read stays advertised if it resolved before (so the
      * server keeps sending it and the agent keeps retrying); see [ResolvedToggles.advertisedKeys].
-     * Each entry corresponds to a row in `proto/registry.md` § policy.
+     * Each entry corresponds to a row in `proto/registry.md` § policy. Plus the policies that are no toggle
+     * ([FactoryResetProtection]), each checked on every read; one whose check threw keeps its last answer, as a toggle
+     * does.
      */
-    fun supportedPolicyKeys(): List<String> = togglePolicies().advertisedKeys
+    fun supportedPolicyKeys(): List<String> = togglePolicies().advertisedKeys +
+        listOfNotNull(FactoryResetProtection.CAPABILITY_KEY.takeIf { resetProtectionSupported() })
+
+    /** The last answer of the factory reset protection check that didn't throw; false before the first one. */
+    @Volatile
+    private var resetProtectionConfirmed = false
+
+    /**
+     * Whether `factoryResetProtection` is supported. A check that throws (a `SecurityException`, a dead service) is
+     * no answer: the last one stands, so a passing error doesn't withdraw the capability and let the server skip FRP.
+     */
+    private fun resetProtectionSupported(): Boolean = runCatching { resetProtection.isSupported() }.fold(
+        onSuccess = {
+            resetProtectionConfirmed = it
+            probeLog.recovered(FactoryResetProtection.CAPABILITY_KEY)
+            it
+        },
+        onFailure = {
+            probeLog.failed(FactoryResetProtection.CAPABILITY_KEY, it)
+            resetProtectionConfirmed
+        },
+    )
 
     /** Convenience: resolve the live [DeviceControl] facade for this device. */
     fun deviceControl(): DeviceControl? {

@@ -192,4 +192,43 @@ class FactoryResetWipeHoldTest {
         assertEquals(1, expired)
         assertNull(store.saved)
     }
+
+    @Test
+    fun `the policy a wipe took off is kept with the hold and given back only once the hold ended`() {
+        val hold = newProcess()
+        hold.hold()
+        hold.keepResetProtection(listOf("11", "22"))
+
+        assertEquals(listOf("11", "22"), store.resetProtection)
+        assertNull("not while held", newProcess().keptResetProtection())
+
+        nowMs += FactoryResetWipeHold.MAX_HOLD_MS
+        assertEquals(
+            "survives a process restart in the same boot",
+            listOf("11", "22"),
+            newProcess().keptResetProtection(),
+        )
+
+        newProcess().dropResetProtection()
+        assertNull(newProcess().keptResetProtection())
+        assertNull(store.resetProtection)
+    }
+
+    @Test
+    fun `the kept policy outlives release and a reboot, and goes only when dropped`() {
+        val hold = newProcess()
+        hold.hold()
+        hold.keepResetProtection(listOf("11"))
+        hold.release()
+        assertEquals("release leaves it: the wipe handler drops it once it set it again", listOf("11"),
+            hold.keptResetProtection())
+
+        newProcess().hold()
+        boot = 8L
+        assertEquals("a reboot that didn't reset the device still finds it", listOf("11"),
+            newProcess().keptResetProtection())
+
+        newProcess().dropResetProtection()
+        assertNull(store.resetProtection)
+    }
 }

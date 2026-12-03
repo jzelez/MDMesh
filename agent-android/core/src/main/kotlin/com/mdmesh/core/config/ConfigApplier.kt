@@ -13,6 +13,9 @@ import com.mdmesh.policy.PermissionGrantLock
 import com.mdmesh.policy.AppPermissionOutcome
 import com.mdmesh.policy.UnsupportedAppRuntimePermissions
 import com.mdmesh.policy.factoryreset.FactoryResetPolicy
+import com.mdmesh.policy.factoryreset.FactoryResetProtection
+import com.mdmesh.policy.factoryreset.FactoryResetWipeHold
+import com.mdmesh.policy.factoryreset.UnsupportedFactoryResetProtection
 import com.mdmesh.policy.safeboot.SafeBootPolicy
 import com.mdmesh.policy.wifi.WifiRadioPolicy
 import com.mdmesh.proto.ConfigApplyPayload
@@ -62,8 +65,12 @@ class ConfigApplier(
     /** Shared with the kiosk guard, the other writer of grant states ([PermissionGrantLock]). */
     private val grantLock: PermissionGrantLock = PermissionGrantLock(),
     private val userSetup: UserSetup = UserSetup.Complete,
+    resetProtection: FactoryResetProtection = UnsupportedFactoryResetProtection,
+    /** Shared with `device.wipe`: no FRP write while a wipe is under way, and the policy a wipe took off. */
+    wipeHold: FactoryResetWipeHold = FactoryResetWipeHold(),
 ) {
     private val mutex = Mutex()
+    private val resetProtection = FactoryResetProtectionSection(resetProtection, wipeHold)
 
     /**
      * Staff can restore the assigned kiosk locally, including offline. Read the current document under the same
@@ -215,6 +222,7 @@ class ConfigApplier(
             }
         }
         applyAppPermissions(doc, previous, unreleased, outcomes)
+        resetProtection.apply(doc, outcomes)
         val result = ConfigApplyResult(doc.revision, outcomes)
         if (persist && succeeded(result)) store.save(doc)
         return result

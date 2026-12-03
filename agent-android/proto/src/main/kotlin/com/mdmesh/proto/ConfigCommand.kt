@@ -24,6 +24,8 @@ data class ConfigApplyPayload(
     val connectivity: ConfigConnectivity? = null,
     /** Null = server does not manage app permissions; empty = deliberately release all earlier overrides. */
     val appPermissions: List<ConfigAppPermissions>? = null,
+    /** 1.13: null = not managed (the device keeps what it has); see [ConfigFactoryResetProtection]. */
+    val factoryResetProtection: ConfigFactoryResetProtection? = null,
 )
 
 @Serializable
@@ -31,6 +33,14 @@ data class ConfigLocation(val mode: String = DeviceAction.LOCATION_PASSIVE)
 
 @Serializable
 data class ConfigConnectivity(val mode: String = DeviceAction.POWER_ADAPTIVE)
+
+/**
+ * 1.13: Enterprise factory reset protection. [accounts] non-empty = set an enabled policy with these Google account
+ * IDs (numeric), in this order; empty = clear the policy. Null when the section came without `accounts` (`{}`, a
+ * misspelled key): that is not a clear, and the agent leaves the device as it is.
+ */
+@Serializable
+data class ConfigFactoryResetProtection(val accounts: List<String>? = null)
 
 @Serializable
 data class ConfigAppPermissions(
@@ -43,7 +53,10 @@ data class ConfigAppPermissions(
 @Serializable
 data class ConfigApplyResult(
     val revision: String,
-    /** keys: `policies.<key>`, `kiosk`, `location`, `connectivity` → [ConfigOutcome] strings. */
+    /**
+     * keys: `policies.<key>`, `kiosk`, `location`, `connectivity`, `factoryResetProtection` → [ConfigOutcome]
+     * strings.
+     */
     val outcomes: Map<String, String>,
 )
 

@@ -20,6 +20,7 @@ import com.mdmesh.policy.UserRestrictions
 import com.mdmesh.policy.factoryreset.FactoryResetPolicy
 import com.mdmesh.policy.factoryreset.FactoryResetWipeHold
 import com.mdmesh.policy.factoryreset.InMemoryWipeHoldStore
+import com.mdmesh.policy.factoryreset.ResetProtectionState
 import com.mdmesh.policy.factoryreset.WipeHeldFactoryResetPolicy
 import com.mdmesh.proto.CommandEnvelope
 import com.mdmesh.proto.CommandStatus
@@ -55,7 +56,10 @@ class WipeHoldsFactoryResetTest {
             restrictions -= key
         }
         var wipes = 0
-        override fun wipe() {
+        override fun currentResetProtection(): ResetProtectionState? = null
+        override fun clearResetProtection() = Unit
+        override fun restoreResetProtection(prior: ResetProtectionState) = Unit
+        override fun wipe(clearResetProtection: Boolean) {
             wipes++
             wipeError?.let { throw it } // otherwise returns, as wipeDevice can before the reboot
         }

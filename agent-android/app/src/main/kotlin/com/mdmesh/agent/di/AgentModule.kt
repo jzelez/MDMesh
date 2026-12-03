@@ -92,6 +92,9 @@ import com.mdmesh.policy.AppRuntimePermissions
 import com.mdmesh.policy.DeviceOwnerAppRuntimePermissions
 import com.mdmesh.policy.PermissionGrantLock
 import com.mdmesh.policy.factoryreset.FactoryResetPolicy
+import com.mdmesh.policy.factoryreset.DpmFactoryResetProtection
+import com.mdmesh.policy.factoryreset.PlayServicesNotifyingFactoryResetProtection
+import com.mdmesh.policy.factoryreset.FactoryResetProtection
 import com.mdmesh.policy.factoryreset.FactoryResetWipeHold
 import com.mdmesh.policy.factoryreset.SharedPrefsWipeHoldStore
 import com.mdmesh.policy.wifi.AndroidWifiRadio
@@ -136,10 +139,23 @@ object AgentModule {
         handle: DpmHandle,
         wipeHold: FactoryResetWipeHold,
         guard: KioskGuard,
+        resetProtection: FactoryResetProtection,
     ): CapabilityRegistry =
         CapabilityRegistry(
             handle, AndroidWifiRadio.from(context), SharedPrefsWifiRadioOffState(context), wipeHold, kioskHold = guard,
+            resetProtection = resetProtection,
         )
+
+    /** Factory reset protection: set by config.apply, cleared by device.wipe on request, advertised while supported. */
+    @Provides
+    @Singleton
+    fun provideFactoryResetProtection(
+        @ApplicationContext context: Context,
+        handle: DpmHandle,
+    ): FactoryResetProtection = PlayServicesNotifyingFactoryResetProtection(
+        DpmFactoryResetProtection(handle),
+        PlayServicesNotifyingFactoryResetProtection.broadcast(context),
+    )
 
     /**
      * The kiosk guard: answers permission requests and protects the kiosk apps while in kiosk ([KioskApplier] drives
@@ -461,9 +477,10 @@ object AgentModule {
         wipeHold: FactoryResetWipeHold,
         configStore: ConfigStateStore,
         kiosk: KioskApplier,
+        resetProtection: FactoryResetProtection,
     ): CommandHandler =
         DeviceWipeHandler(
-            DpmWipeTarget(handle, context.getSystemService(UserManager::class.java)),
+            DpmWipeTarget(handle, context.getSystemService(UserManager::class.java), resetProtection),
             wipeHold,
             markConfigStale = configStore::markStale,
             // No apply and no kiosk guard step (which sets Factory reset: Block in kiosk) between the lift and the wipe
@@ -503,8 +520,11 @@ object AgentModule {
         appPermissions: AppRuntimePermissions,
         grantLock: PermissionGrantLock,
         userSetup: AndroidUserSetup,
+        resetProtection: FactoryResetProtection,
+        wipeHold: FactoryResetWipeHold,
     ): ConfigApplier = ConfigApplier(registry::togglePolicies, kiosk, location::set, store,
-        setPowerMode = power::set, appPermissions = appPermissions, grantLock = grantLock, userSetup = userSetup)
+        setPowerMode = power::set, appPermissions = appPermissions, grantLock = grantLock, userSetup = userSetup,
+        resetProtection = resetProtection, wipeHold = wipeHold)
 
     /** The one lock for both writers of per-app grant states: the configuration's rules and the kiosk guard. */
     @Provides

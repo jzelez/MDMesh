@@ -2,6 +2,7 @@ package com.mdmesh.proto
 
 import kotlinx.serialization.encodeToString
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -71,6 +72,30 @@ class ConfigCommandTest {
                 """{"revision":"r","appPermissions":[]}""",
             ).appPermissions,
         )
-        assertEquals("1.12", ProtocolJson.PROTOCOL_VERSION)
+        assertEquals("1.13", ProtocolJson.PROTOCOL_VERSION)
+    }
+
+    @Test
+    fun `factory reset protection tells not managed from set and clear (protocol 1_13)`() {
+        fun decode(json: String) = ProtocolJson.json.decodeFromString(ConfigApplyPayload.serializer(), json)
+        assertNull(decode("""{"revision":"r"}""").factoryResetProtection)
+        assertEquals(
+            listOf("117234567890123456789", "109876543210987654321"),
+            decode(
+                """{"revision":"r","factoryResetProtection":{"accounts":["117234567890123456789",""" +
+                    """"109876543210987654321"],"future":1}}""",
+            ).factoryResetProtection?.accounts,
+        )
+        assertEquals(
+            emptyList<String>(),
+            decode("""{"revision":"r","factoryResetProtection":{"accounts":[]}}""").factoryResetProtection?.accounts,
+        )
+        // A section without accounts is not a clear: the agent must tell it from an empty list.
+        val noAccounts = decode("""{"revision":"r","factoryResetProtection":{}}""").factoryResetProtection
+        assertNotNull(noAccounts)
+        assertNull(noAccounts?.accounts)
+        assertNull(
+            decode("""{"revision":"r","factoryResetProtection":{"acounts":[]}}""").factoryResetProtection?.accounts,
+        )
     }
 }

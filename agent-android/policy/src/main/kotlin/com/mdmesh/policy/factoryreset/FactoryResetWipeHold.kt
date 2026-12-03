@@ -27,6 +27,14 @@ import com.mdmesh.policy.PolicyOutcome
  * the server re-sends it. One instance per process (Hilt
  * singleton).
  *
+ * A wipe that clears factory reset protection first saves the enabled policy it takes off next to the hold
+ * ([keepResetProtection]); saving throws when it doesn't reach the disk, and the wipe then clears nothing. The copy is
+ * not tied to a boot: a reboot without a reset still finds it, and a reset erases it with everything else. While the
+ * hold is held, `config.apply` doesn't write FRP. Once the hold has ended without a reset, the re-apply sets the policy
+ * again when its configuration doesn't manage FRP ([keptResetProtection]). The copy goes ([dropResetProtection]) only
+ * after a write that settles FRP worked: that one, the configuration's own, or the wipe handler's own when the wipe
+ * call throws; [release] leaves it.
+ *
  * [onHold] and [onExpired] run inside this object's lock, [onExpired] possibly under the
  * configuration lock too: they must never apply the configuration themselves, only schedule work and
  * make quick writes (the agent's [onExpired] also marks the configuration stale, a synchronous commit).
@@ -92,9 +100,29 @@ class FactoryResetWipeHold(
         runCatching(onHold)
     }
 
-    /** Called by `device.wipe` when the wipe call threw: the device is not resetting. */
+    /** Called by `device.wipe` when the wipe call threw: the device is not resetting. A kept policy stays. */
     @Synchronized
     fun release() = clear()
+
+    /**
+     * Called by `device.wipe` before it takes off an enabled factory reset protection policy with these [accounts].
+     *
+     * @throws IllegalStateException when the copy wasn't saved: then nothing may be cleared
+     */
+    @Synchronized
+    fun keepResetProtection(accounts: List<String>) {
+        store.resetProtection = accounts
+    }
+
+    /** The accounts a wipe took off, to set again, once the hold has ended without a reset; null while held or none. */
+    @Synchronized
+    fun keptResetProtection(): List<String>? = if (held) null else store.resetProtection
+
+    /** Forgets the accounts a wipe took off, once a write that settles FRP worked. */
+    @Synchronized
+    fun dropResetProtection() {
+        store.resetProtection = null
+    }
 
     private fun clear() {
         heldAtMs = null
@@ -136,14 +164,21 @@ class WipeHeldFactoryResetPolicy(
 /** A saved hold: the boot it was set in and the uptime ([android.os.SystemClock.elapsedRealtime]) then. */
 data class SavedWipeHold(val boot: Long, val atMs: Long)
 
-/** Where [FactoryResetWipeHold] saves its hold; null when none. */
+/**
+ * Where [FactoryResetWipeHold] saves its hold, and the factory reset protection accounts a wipe took off; null when
+ * none. Setting [resetProtection] to a value throws when it isn't saved.
+ */
 interface WipeHoldStore {
     var saved: SavedWipeHold?
+    var resetProtection: List<String>?
 }
 
 class InMemoryWipeHoldStore : WipeHoldStore {
     @Volatile
     override var saved: SavedWipeHold? = null
+
+    @Volatile
+    override var resetProtection: List<String>? = null
 }
 
 /** [WipeHoldStore] in SharedPreferences (commit, not apply: it must be on disk before the wipe call). */
@@ -164,10 +199,21 @@ class SharedPrefsWipeHoldStore(context: Context) : WipeHoldStore {
             // Unsaved, a hold dies with this process, and an apply after a restart could put the block back (#222).
             if (!saved) Log.w(TAG, if (v == null) "wipe hold not cleared on disk" else "wipe hold not saved")
         }
+    override var resetProtection: List<String>?
+        get() = prefs.getString(KEY_FRP_ACCOUNTS, null)?.split(',')?.filter { it.isNotEmpty() }
+        set(v) {
+            val editor = prefs.edit()
+            // Google account IDs are digits only.
+            if (v == null) editor.remove(KEY_FRP_ACCOUNTS) else editor.putString(KEY_FRP_ACCOUNTS, v.joinToString(","))
+            if (editor.commit()) return
+            check(v == null) { "factory reset protection kept for the wipe not saved" }
+            Log.w(TAG, "factory reset protection kept for the wipe not cleared on disk")
+        }
 
     private companion object {
         const val TAG = "FactoryResetWipeHold"
         const val KEY_BOOT = "heldBoot"
         const val KEY_AT = "heldAtMs"
+        const val KEY_FRP_ACCOUNTS = "resetProtectionAccounts"
     }
 }
