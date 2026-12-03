@@ -6,6 +6,7 @@ import org.junit.Test;
 import java.util.Collections;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
@@ -85,6 +86,24 @@ public class AgentV1ContractTest {
         String json = mapper.writeValueAsString(resp);
         assertTrue(json, json.contains("\"resultsAccepted\":2"));
         assertTrue(json, json.contains("\"eventsAccepted\":3"));
+    }
+
+    /** config.apply factoryResetProtection (1.13): the field names the agent decodes, accounts in their order. */
+    @Test
+    public void config_apply_factory_reset_protection_keeps_its_shape() throws Exception {
+        DesiredResetProtection frp = new DesiredResetProtection();
+        frp.setAccounts(java.util.Arrays.asList("117234567890123456789", "109876543210987654321"));
+        DesiredConfig doc = new DesiredConfig();
+        doc.setFactoryResetProtection(frp);
+        String json = mapper.writeValueAsString(doc);
+        assertTrue(json, json.contains("\"factoryResetProtection\":{\"accounts\":"
+                + "[\"117234567890123456789\",\"109876543210987654321\"]}"));
+        frp.setAccounts(Collections.<String>emptyList());
+        json = mapper.writeValueAsString(doc);
+        assertTrue("empty = clear, never left out: " + json,
+                json.contains("\"factoryResetProtection\":{\"accounts\":[]}"));
+        // Optional: a document without it (not managed) has no such key at all.
+        assertFalse(mapper.writeValueAsString(new DesiredConfig()).contains("factoryResetProtection"));
     }
 
     @Test

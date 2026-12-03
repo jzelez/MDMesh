@@ -39,11 +39,22 @@ public interface AgentCommandMapper {
 
     /**
      * Atomically claim a pending command for delivery. Returns 1 if THIS caller claimed it, 0 if a
-     * concurrent check-in already did — so a command is delivered to exactly one check-in.
+     * concurrent check-in already did — so a command is delivered to exactly one check-in. A non-null
+     * {@code payload} replaces the stored one in the same statement: the row then holds what was sent.
      */
-    @Update({"UPDATE agentCommand SET status = 'delivered', deliveredAt = #{deliveredAt} " +
-            "WHERE id = #{id} AND status = 'pending'"})
-    int claimForDelivery(@Param("id") Integer id, @Param("deliveredAt") Long deliveredAt);
+    @Update({"UPDATE agentCommand SET status = 'delivered', deliveredAt = #{deliveredAt}, " +
+            "payload = COALESCE(#{payload}, payload) WHERE id = #{id} AND status = 'pending'"})
+    int claimForDelivery(@Param("id") Integer id, @Param("deliveredAt") Long deliveredAt,
+                         @Param("payload") String payload);
+
+    /**
+     * End a command that is still pending as failed, before delivery. Like {@link #claimForDelivery}, only a pending
+     * row: one a concurrent check-in already claimed keeps its status, so that delivery's result is still taken.
+     */
+    @Update({"UPDATE agentCommand SET status = 'failed', detail = #{detail}, completedAt = #{completedAt} " +
+            "WHERE id = #{id} AND deviceNumber = #{deviceNumber} AND status = 'pending'"})
+    int failPending(@Param("deviceNumber") String deviceNumber, @Param("id") Integer id,
+                    @Param("detail") String detail, @Param("completedAt") Long completedAt);
 
     /**
      * Record a terminal result, but only if the command isn't already GENUINELY terminal — first

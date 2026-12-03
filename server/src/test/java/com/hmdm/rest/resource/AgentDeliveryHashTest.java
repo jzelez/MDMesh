@@ -71,6 +71,10 @@ public class AgentDeliveryHashTest {
             @Override public void markResultWithTime(String n, Integer id, String status, String detail, Long at) {
                 marked.add(id + ":" + status);
             }
+            @Override public boolean failPending(String n, Integer id, String detail, Long at) {
+                marked.add(id + ":failed");
+                return true;
+            }
             @Override public List<AgentCommand> listPending(String n) {
                 AgentCommand c = new AgentCommand();
                 c.setId(7);
@@ -80,7 +84,7 @@ public class AgentDeliveryHashTest {
                 c.setStatus("pending");
                 return Collections.singletonList(c);
             }
-            @Override public boolean claimForDelivery(Integer id, Long at) { claimed.add(id); return true; }
+            @Override public boolean claimForDelivery(Integer id, Long at, String payload) { claimed.add(id); return true; }
         };
         ConfigReconciler reconciler = new ConfigReconciler(null, null, Fakes.noExtensionPoints()) {
             @Override public boolean reconcile(Device d, Set<String> t, String rev, String agentVersion,

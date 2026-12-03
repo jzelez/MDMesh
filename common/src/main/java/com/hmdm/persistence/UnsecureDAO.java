@@ -38,6 +38,7 @@ import com.hmdm.security.SecurityException;
 import com.hmdm.util.CryptoUtil;
 import com.hmdm.util.PasswordResetTokens;
 import com.hmdm.util.PasswordUtil;
+import com.hmdm.util.ResetProtectionAccounts;
 import org.mybatis.guice.transactional.Transactional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -384,6 +385,12 @@ public class UnsecureDAO {
 
     public Settings getSettings(int customerId) {
         return this.settingsMapper.getSettings(customerId);
+    }
+
+    /** The customer's factory reset protection account IDs, in order, as devices are sent them; empty for none. */
+    public List<String> getResetProtectionAccountIds(int customerId) {
+        return ResetProtectionAccounts.ids(
+                ResetProtectionAccounts.fromColumn(this.settingsMapper.getResetProtectionAccounts(customerId)));
     }
 
     public Settings getSingleCustomerSettings() {

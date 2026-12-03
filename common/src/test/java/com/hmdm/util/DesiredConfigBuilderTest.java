@@ -401,6 +401,74 @@ public class DesiredConfigBuilderTest {
                 build(kioskConfig(), Arrays.asList(app(5, 505, "com.acme.pos", 1))).getRevision());
     }
 
+    private static DesiredConfig withResetProtection(Configuration c, List<String> accounts) {
+        return DesiredConfigBuilder.build(c, Collections.<Application>emptyList(),
+                Collections.<DesiredConfigContributor>emptyList(), accounts);
+    }
+
+    @Test
+    public void reset_protection_on_sends_the_customers_accounts_in_their_order() {
+        Configuration on = policiesConfig(); on.setFactoryResetProtection("on");
+        DesiredConfig d = withResetProtection(on, Arrays.asList("117234567890123456789", "109876543210987654321"));
+        assertEquals(Arrays.asList("117234567890123456789", "109876543210987654321"),
+                d.getFactoryResetProtection().getAccounts());
+        assertTrue(DesiredConfigBuilder.canonicalJson(d).contains(
+                "\"factoryResetProtection\":{\"accounts\":[\"117234567890123456789\",\"109876543210987654321\"]}"));
+        assertNotEquals(resource("desired-config-policies.sha256"), d.getRevision());
+
+        DesiredConfig reordered = withResetProtection(on, Arrays.asList("109876543210987654321", "117234567890123456789"));
+        assertNotEquals("the order is the policy's order", d.getRevision(), reordered.getRevision());
+        DesiredConfig other = withResetProtection(on, Arrays.asList("117234567890123456789"));
+        assertNotEquals("a Settings change moves the revision", d.getRevision(), other.getRevision());
+    }
+
+    @Test
+    public void reset_protection_on_without_accounts_sends_nothing() {
+        Configuration on = policiesConfig(); on.setFactoryResetProtection("on");
+        for (List<String> none : Arrays.<List<String>>asList(null, Collections.<String>emptyList())) {
+            DesiredConfig d = withResetProtection(on, none);
+            assertNull(d.getFactoryResetProtection());
+            assertEquals(resource("desired-config-policies.sha256"), d.getRevision());
+        }
+    }
+
+    @Test
+    public void reset_protection_off_clears_the_policy_whatever_the_accounts() {
+        Configuration off = policiesConfig(); off.setFactoryResetProtection("off");
+        DesiredConfig d = withResetProtection(off, Arrays.asList("117234567890123456789"));
+        assertEquals(Collections.emptyList(), d.getFactoryResetProtection().getAccounts());
+        assertTrue(DesiredConfigBuilder.canonicalJson(d).contains("\"factoryResetProtection\":{\"accounts\":[]}"));
+        assertEquals(d.getRevision(), withResetProtection(off, null).getRevision());
+        assertNotEquals(resource("desired-config-policies.sha256"), d.getRevision());
+    }
+
+    @Test
+    public void reset_protection_not_managed_keeps_the_golden_revisions() {
+        // Existing configurations upgrade with a NULL column (protocol 1.13): no section, and no revision moves, even
+        // when the customer has accounts.
+        List<String> accounts = Arrays.asList("117234567890123456789");
+        DesiredConfig p = withResetProtection(policiesConfig(), accounts);
+        assertNull(p.getFactoryResetProtection());
+        assertEquals(resource("desired-config-policies.json"), DesiredConfigBuilder.canonicalJson(p));
+        assertEquals(resource("desired-config-policies.sha256"), p.getRevision());
+        DesiredConfig k = DesiredConfigBuilder.build(kioskConfig(), Arrays.asList(app(5, 505, "com.acme.pos", 1)),
+                Collections.<DesiredConfigContributor>emptyList(), accounts);
+        assertEquals(resource("desired-config-kiosk.sha256"), k.getRevision());
+
+        Configuration unknown = policiesConfig(); unknown.setFactoryResetProtection("On");
+        assertNull("a mode this server doesn't know is not managed",
+                withResetProtection(unknown, accounts).getFactoryResetProtection());
+    }
+
+    @Test
+    public void reset_protection_mode_knows_on_and_off_only() {
+        assertEquals("on", DesiredConfigBuilder.resetProtectionMode("on"));
+        assertEquals("off", DesiredConfigBuilder.resetProtectionMode("off"));
+        assertNull(DesiredConfigBuilder.resetProtectionMode(null));
+        assertNull(DesiredConfigBuilder.resetProtectionMode(""));
+        assertNull(DesiredConfigBuilder.resetProtectionMode("ON"));
+    }
+
     /** GOLDEN for the flat policy block. Kept separate from the kiosk fixture so an unmanaged
      *  disableFactoryReset there still proves the key is omitted. Update deliberately. */
     @Test

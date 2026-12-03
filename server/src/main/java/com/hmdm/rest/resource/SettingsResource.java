@@ -4,6 +4,7 @@
  * https://h-mdm.com
  *
  * Copyright (C) 2019 Headwind Solutions LLC (http://h-sms.com)
+ * Modified by the MDMesh contributors.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -41,7 +42,9 @@ import io.swagger.annotations.ApiOperation;
 import io.swagger.annotations.Authorization;
 import com.hmdm.persistence.CommonDAO;
 import com.hmdm.persistence.domain.Settings;
+import com.hmdm.rest.json.ResetProtectionSettings;
 import com.hmdm.rest.json.Response;
+import com.hmdm.util.ResetProtectionAccounts;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -221,6 +224,66 @@ public class SettingsResource {
             return Response.OK();
         } catch (Exception e) {
             log.error("Unexpected error when saving misc settings", e);
+            return Response.INTERNAL_ERROR();
+        }
+    }
+
+    // =================================================================================================================
+    @ApiOperation(
+            value = "Get factory reset protection accounts",
+            notes = "The current customer's factory reset protection accounts in order: {accounts: [{id, email}]}, "
+                    + "email left out when none. Needs the settings permission, as the emails are for operators only",
+            response = ResetProtectionSettings.class
+    )
+    @GET
+    @Path("/resetProtection")
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response getResetProtection() {
+        if (!SecurityContext.get().hasPermission("settings")) {
+            log.error("Unauthorized attempt to read the factory reset protection accounts by user " +
+                    SecurityContext.get().getCurrentUserName());
+            return Response.PERMISSION_DENIED();
+        }
+        try {
+            return Response.OK(new ResetProtectionSettings(this.commonDAO.getResetProtectionAccounts()));
+        } catch (Exception e) {
+            log.error("Unexpected error when getting the factory reset protection accounts", e);
+            return Response.INTERNAL_ERROR();
+        }
+    }
+
+    // =================================================================================================================
+    @ApiOperation(
+            value = "Save factory reset protection accounts",
+            notes = "Replaces the current customer's factory reset protection accounts: {accounts: [{id, email}]}. "
+                    + "ID and email are trimmed; entries with a blank ID and repeated IDs are dropped (the first "
+                    + "kept), the order kept. An ID that is not 1 to 30 digits, an email that is not blank and not "
+                    + "one @ without spaces of at most 254 characters, more than 10 left, or no accounts field, is "
+                    + "refused with error.settings.resetProtection.invalid. An empty list clears them. Configurations "
+                    + "with factory reset protection on send the new account IDs; emails never reach devices.",
+            response = ResetProtectionSettings.class
+    )
+    @POST
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Produces(MediaType.APPLICATION_JSON)
+    @Path("/resetProtection")
+    public Response updateResetProtection(ResetProtectionSettings settings) {
+        if (!SecurityContext.get().hasPermission("settings")) {
+            log.error("Unauthorized attempt to update settings by user " +
+                    SecurityContext.get().getCurrentUserName());
+            return Response.PERMISSION_DENIED();
+        }
+        // A body without the list is refused, not taken as "clear": only an explicit empty list clears.
+        List<ResetProtectionAccounts.Account> accounts = settings == null || settings.getAccounts() == null ? null
+                : ResetProtectionAccounts.normalize(settings.getAccounts());
+        if (accounts == null) {
+            return Response.ERROR("error.settings.resetProtection.invalid");
+        }
+        try {
+            this.commonDAO.saveResetProtectionAccounts(accounts);
+            return Response.OK(new ResetProtectionSettings(accounts));
+        } catch (Exception e) {
+            log.error("Unexpected error when saving the factory reset protection accounts", e);
             return Response.INTERNAL_ERROR();
         }
     }

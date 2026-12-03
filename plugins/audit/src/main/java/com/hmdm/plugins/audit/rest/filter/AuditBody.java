@@ -81,6 +81,36 @@ enum AuditBody {
         JsonNode record(JsonNode body) {
             return body.isObject() ? allowed((ObjectNode) body, DEVICE_FIELDS) : null;
         }
+    },
+
+    /**
+     * Factory reset protection accounts ({"accounts": [{"id", "email"}]}): only the account IDs are kept, as
+     * {"accountIds": [...]}; the emails are for operators only and never stored. An ID that is not 1 to 30 digits
+     * (an email typed in the wrong field) is kept only as {@code <invalid>}. A stored record ({"accountIds"}) gives the
+     * same record again, so the startup scrub ({@link StoredPayloads}) keeps the IDs.
+     */
+    RESET_PROTECTION {
+        @Override
+        JsonNode record(JsonNode body) {
+            if (!body.isObject()) {
+                return null;
+            }
+            ObjectNode stored = MAPPER.createObjectNode();
+            JsonNode accounts = body.get("accounts");
+            JsonNode recorded = body.get("accountIds");
+            if (accounts != null && accounts.isArray()) {
+                ArrayNode ids = stored.putArray("accountIds");
+                for (JsonNode account : accounts) {
+                    ids.add(accountId(account.isObject() ? account.get("id") : null));
+                }
+            } else if (recorded != null && recorded.isArray()) {
+                ArrayNode ids = stored.putArray("accountIds");
+                for (JsonNode id : recorded) {
+                    ids.add(INVALID_ID.equals(id.asText()) ? INVALID_ID : accountId(id));
+                }
+            }
+            return stored;
+        }
     };
 
     static final String NOT_STORED = "(not valid JSON, not stored)";
@@ -96,6 +126,12 @@ enum AuditBody {
     static final String TRUNCATED = "(truncated)";
 
     private static final String MASK = "******";
+
+    /** A Google account ID as Settings takes it. */
+    private static final Pattern ACCOUNT_ID = Pattern.compile("[0-9]{1,30}");
+
+    /** What a factory reset protection record keeps of an ID that is not one. */
+    private static final String INVALID_ID = "<invalid>";
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
@@ -139,6 +175,7 @@ enum AuditBody {
             "disableLocation", "appPermissions", "pushOptions", "keepaliveTime", "autoBrightness", "brightness",
             "manageTimeout", "timeout", "lockVolume", "manageVolume", "volume", "passwordMode", "orientation",
             "runDefaultLauncher", "disableScreenshots", "disableFactoryReset", "disableSafeBoot", "kioskLockVolume",
+            "factoryResetProtection",
             "wifiRadio", "locationServices", "locationServicesAction", "connectivityMode", "autostartForeground",
             "timeZone", "allowedClasses", "newServerUrl", "lockSafeSettings", "permissive", "kioskExit", "showWifi",
             "mainAppId", "eventReceivingComponent", "kioskMode", "contentAppId", "wifiSSID", "wifiSecurityType",
@@ -154,6 +191,12 @@ enum AuditBody {
             "id", "ids", "number", "oldNumber", "description", "configurationId", "imei", "phone"));
 
     abstract JsonNode record(JsonNode body);
+
+    /** An account ID as {@link #RESET_PROTECTION} keeps it: the ID, or {@link #INVALID_ID}. */
+    private static String accountId(JsonNode id) {
+        String text = id != null && id.isValueNode() ? id.asText().trim() : "";
+        return ACCOUNT_ID.matcher(text).matches() ? text : INVALID_ID;
+    }
 
     /**
      * <p>The body to store for a request body as the client sent it.</p>

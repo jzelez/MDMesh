@@ -37,4 +37,10 @@ public class DesiredConfig {
     private DesiredConnectivity connectivity;
     /** Null for a legacy configuration row; empty means release all managed app permission overrides. */
     private List<DesiredAppPermissions> appPermissions;
+    /**
+     * Protocol 1.13, factory reset protection: null when the configuration does not manage it (or turns it on while
+     * the customer has no accounts); empty accounts = clear the policy. Sent only to an agent with
+     * {@code policy.factoryResetProtection}.
+     */
+    private DesiredResetProtection factoryResetProtection;
 }

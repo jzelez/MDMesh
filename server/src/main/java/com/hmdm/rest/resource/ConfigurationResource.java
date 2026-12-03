@@ -224,7 +224,8 @@ public class ConfigurationResource {
                     "the plugins' validators on the namespaces the save changes: " +
                     "a refusal is an ERROR whose message is the first problem's key and whose data lists them all. " +
                     "applicationUsageParameters are upserted and never removed. " +
-                    "A connectivityMode other than adaptive, alwaysOn or null is refused with HTTP 400. " +
+                    "A connectivityMode other than adaptive, alwaysOn or null is refused with HTTP 400, and so is a " +
+                    "factoryResetProtection other than on, off or null. " +
                     "Kiosk background image: backgroundImageAction is keep (the default), replace or remove. replace " +
                     "takes backgroundImageFileId, an uploaded file (PNG, JPEG or WebP, at most 10 MB and 16 megapixels), " +
                     "and the server sets backgroundImageUrl and backgroundImageSha256 from it; remove clears all three. " +
@@ -256,6 +257,10 @@ public class ConfigurationResource {
                 && DesiredConfigBuilder.connectivityMode(configuration.getConnectivityMode()) == null) {
             // An unknown mode would be stored and sent as not managed; a long one used to fail with a 500.
             throw new BadRequestException("connectivityMode must be adaptive, alwaysOn or null");
+        }
+        if (configuration.getFactoryResetProtection() != null
+                && DesiredConfigBuilder.resetProtectionMode(configuration.getFactoryResetProtection()) == null) {
+            throw new BadRequestException("factoryResetProtection must be on, off or null");
         }
         validateManagedAppPermissions(configuration);
         validateBackgroundImageFit(configuration);

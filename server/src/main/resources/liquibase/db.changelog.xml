@@ -3340,4 +3340,22 @@
         <rollback>ALTER TABLE device_state DROP COLUMN reportedImeis;</rollback>
     </changeSet>
 
+    <changeSet id="26.12.03-configurations-factoryResetProtection" author="jzelez" context="common">
+        <comment>Column,new: configurations#factoryResetProtection (sent as factoryResetProtection in config.apply,
+            protocol 1.13): on = require one of the customer's accounts (settings#frpAccounts) after an untrusted reset,
+            off = clear the policy MDMesh set. No DEFAULT: NULL = not managed, so existing configurations keep their
+            revision.</comment>
+        <sql>ALTER TABLE configurations ADD COLUMN factoryResetProtection VARCHAR(8);</sql>
+        <rollback>ALTER TABLE configurations DROP COLUMN factoryResetProtection;</rollback>
+    </changeSet>
+
+    <changeSet id="26.12.03-settings-frpAccounts" author="jzelez" context="common">
+        <comment>Column,new: settings#frpAccounts, the customer's factory reset protection accounts: a JSON array of
+            {"id": "…", "email": "…"} in order, at most 10; the ID is a Google account ID (digits), the email is for
+            operators only and never sent to devices. NULL = none: a configuration with factory reset protection on
+            then sends nothing.</comment>
+        <sql>ALTER TABLE settings ADD COLUMN frpAccounts TEXT;</sql>
+        <rollback>ALTER TABLE settings DROP COLUMN frpAccounts;</rollback>
+    </changeSet>
+
 </databaseChangeLog>

@@ -109,7 +109,7 @@ public class AgentCheckInAppReconcileTest {
                 return out;
             }
             /** The kiosk-generation step a config.apply takes is AgentCheckInConfigResyncTest's subject, not this one's. */
-            @Override public boolean claimForDelivery(AgentCommand c, Long at) {
+            @Override public boolean claimForDelivery(AgentCommand c, Long at, String payload) {
                 return claimForDelivery(c.getId(), at);
             }
             @Override public boolean claimForDelivery(Integer id, Long at) {

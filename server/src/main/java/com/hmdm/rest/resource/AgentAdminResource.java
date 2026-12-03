@@ -26,6 +26,7 @@ import com.hmdm.rest.resource.support.InstallHashes;
 import com.hmdm.rest.resource.support.KioskCommandImages;
 import com.hmdm.rest.json.agent.DesiredConfig;
 import com.hmdm.rest.resource.support.ConfigReconciler;
+import com.hmdm.rest.resource.support.WipeResetProtection;
 import com.hmdm.security.SecurityContext;
 import com.hmdm.util.AgentCapabilityTokens;
 import com.hmdm.util.DesiredConfigBuilder;
@@ -282,6 +283,12 @@ public class AgentAdminResource {
         if (refused != null) {
             return refused;
         }
+        // A wipe that asks to clear factory reset protection only for a device that can: the operator wipes without.
+        String clearRefused = WipeResetProtection.queueProblem(body.getType(), body.getPayload(),
+                () -> AgentCapabilityTokens.flatten(commandDAO.getDeviceCapabilities(device.getNumber())));
+        if (clearRefused != null) {
+            return Response.ERROR(clearRefused);
+        }
 
         final String payload;
         try {
@@ -527,6 +534,8 @@ public class AgentAdminResource {
         DesiredConfig doc = configReconciler.statusDocument(device);
         v.setCurrentRevision(ConfigReconciler.statusRevision(doc, tokens));
         v.setKioskBackgroundImageFrom(doc);
+        v.setResetProtectionNotEnforced(ConfigReconciler.resetProtectionNotEnforced(doc, tokens));
+        v.setResetProtectionSupported(ConfigReconciler.managesResetProtection(tokens));
         DeviceState state = commandDAO.getState(deviceId);
         if (state != null) { v.setAppliedRevision(state.getAppliedConfigRevision()); v.setAppliedAt(state.getAppliedConfigAt()); }
         boolean supported = AgentCapabilityTokens.isAllowed(DesiredConfigBuilder.CAPABILITY, tokens);

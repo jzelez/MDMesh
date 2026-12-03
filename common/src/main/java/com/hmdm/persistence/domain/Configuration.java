@@ -141,6 +141,10 @@ public class Configuration implements CustomerData, Serializable {
     private String locationServicesAction;
     @ApiModelProperty("Agent connectivity: null = not managed, adaptive = battery-saver, alwaysOn = always connected (connectivity.mode)")
     private String connectivityMode;
+    @ApiModelProperty(value = "Factory reset protection: null = not managed, on = require one of the accounts in Settings "
+            + "after an untrusted reset, off = clear the policy MDMesh set (sent as factoryResetProtection)",
+            allowableValues = "on,off")
+    private String factoryResetProtection;
     @ApiModelProperty("Server plugins' and console extensions' data, by namespace (an extension id, or <id>.<name>), each "
             + "a JSON object (com.hmdm.extension.ConfigurationExtensions). A save without it, or with null, keeps what is "
             + "stored; with it, replaces it whole. Only one configuration's GET returns it: the lists leave it out")
@@ -1057,6 +1061,14 @@ public class Configuration implements CustomerData, Serializable {
         this.connectivityMode = connectivityMode;
     }
 
+    public String getFactoryResetProtection() {
+        return factoryResetProtection;
+    }
+
+    public void setFactoryResetProtection(String factoryResetProtection) {
+        this.factoryResetProtection = factoryResetProtection;
+    }
+
     public ObjectNode getExtensions() {
         return extensions;
     }
@@ -1163,6 +1175,7 @@ public class Configuration implements CustomerData, Serializable {
         copy.setWifiRadio(getWifiRadio());
         copy.setLocationServices(getLocationServices());
         copy.setConnectivityMode(getConnectivityMode());
+        copy.setFactoryResetProtection(getFactoryResetProtection());
         copy.setExtensions(getExtensions() == null ? null : getExtensions().deepCopy());
 
         return copy;

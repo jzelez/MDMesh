@@ -67,15 +67,32 @@ public class AgentCommandDAO {
         mapper.markResultWithTime(deviceNumber, commandId, status, detail, completedAt);
     }
 
+    /**
+     * Ends a command that is still pending as failed with {@code detail}, before it is delivered; one a concurrent
+     * check-in already claimed is left alone. Returns true iff it was ended here.
+     */
+    public boolean failPending(String deviceNumber, Integer commandId, String detail, Long completedAt) {
+        return mapper.failPending(deviceNumber, commandId, detail, completedAt) == 1;
+    }
+
     /** Atomically claim a pending command for delivery. Returns true iff this caller claimed it. */
     public boolean claimForDelivery(Integer commandId, Long deliveredAt) {
-        return mapper.claimForDelivery(commandId, deliveredAt) == 1;
+        return claimForDelivery(commandId, deliveredAt, null);
+    }
+
+    /**
+     * As {@link #claimForDelivery(Integer, Long)}, storing {@code deliveredPayload} (null: keep the stored one) in the
+     * same statement, so the row holds what the device was sent: a config.apply without the sections the device can't
+     * apply, under that document's revision, which reconciliation then compares with.
+     */
+    public boolean claimForDelivery(Integer commandId, Long deliveredAt, String deliveredPayload) {
+        return mapper.claimForDelivery(commandId, deliveredAt, deliveredPayload) == 1;
     }
 
     /**
      * Atomically claim a command for delivery and advance kiosk ordering only once the command is handed to the
      * device. A queued command has not changed device state yet: a buffered on-device kioskReturn sent in the same
-     * check-in must remain evidence for the prior generation.
+     * check-in must remain evidence for the prior generation. The stored payload is kept.
      *
      * <p>A command that moves the kiosk generation locks its device's row first (FOR KEY SHARE, as the state row's
      * foreign key check would), then the command's row: a device delete takes them in the same order (the device, then
@@ -85,10 +102,19 @@ public class AgentCommandDAO {
      */
     @Transactional
     public boolean claimForDelivery(AgentCommand command, Long deliveredAt) {
+        return claimForDelivery(command, deliveredAt, null);
+    }
+
+    /**
+     * As {@link #claimForDelivery(AgentCommand, Long)}, storing {@code deliveredPayload} with the claim when delivery
+     * changed what is sent (a config.apply without the sections the device can't apply); null keeps the stored one.
+     */
+    @Transactional
+    public boolean claimForDelivery(AgentCommand command, Long deliveredAt, String deliveredPayload) {
         if (changesKiosk(command.getType()) && deviceMapper.lockDeviceKeyShare(command.getDeviceNumber()) == null) {
             throw new DeviceGoneException(command.getDeviceNumber(), null);
         }
-        boolean claimed = claimForDelivery(command.getId(), deliveredAt);
+        boolean claimed = claimForDelivery(command.getId(), deliveredAt, deliveredPayload);
         if (claimed && changesKiosk(command.getType())) {
             DeviceGoneException.guard(command.getDeviceNumber(),
                     () -> stateMapper.advanceKioskGeneration(command.getDeviceNumber(), deliveredAt));

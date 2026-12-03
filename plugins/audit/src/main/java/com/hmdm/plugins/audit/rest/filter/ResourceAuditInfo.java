@@ -59,6 +59,8 @@ public enum ResourceAuditInfo {
     UPDATE_DESIGN("POST", "/rest/private/settings/design", true, "plugin.audit.action.update.design", true, true),
     UPDATE_USERROLES("POST", "/rest/private/settings/userRoles", false, "plugin.audit.action.update.user.roles", true, true),
     UPDATE_LANGUAGE("POST", "/rest/private/settings/lang", true, "plugin.audit.action.update.language", true, true),
+    // The account IDs only: the emails are for operators and stay out of the audit log.
+    UPDATE_RESET_PROTECTION("POST", "/rest/private/settings/resetProtection", true, "plugin.audit.action.update.reset.protection", AuditBody.RESET_PROTECTION, true),
     UPDATE_PLUGINS("POST", "/rest/plugin/main/private/disabled", true, "plugin.audit.action.update.plugins", true, true),
     UPDATE_USER("PUT", "/rest/private/users", true, "plugin.audit.action.update.user", true, true),
     UPDATE_USER_DETAILS("PUT", "/rest/private/users/details", true, "plugin.audit.action.update.user.details", true, true),

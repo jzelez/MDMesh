@@ -30,6 +30,10 @@ import com.hmdm.persistence.mapper.CustomerMapper;
 import com.hmdm.persistence.mapper.DeviceMapper;
 import com.hmdm.security.SecurityContext;
 import com.hmdm.security.SecurityException;
+import com.hmdm.util.ResetProtectionAccounts;
+
+import java.util.Collections;
+import java.util.List;
 
 @Singleton
 public class CommonDAO extends AbstractDAO<Settings> {
@@ -92,6 +96,19 @@ public class CommonDAO extends AbstractDAO<Settings> {
             }
             this.mapper.saveMiscSettings(s);
         });
+    }
+
+    /** The current customer's factory reset protection accounts, in order; empty for none or without a user. */
+    public List<ResetProtectionAccounts.Account> getResetProtectionAccounts() {
+        return SecurityContext.get().getCurrentUser()
+                .map(u -> ResetProtectionAccounts.fromColumn(this.mapper.getResetProtectionAccounts(u.getCustomerId())))
+                .orElse(Collections.<ResetProtectionAccounts.Account>emptyList());
+    }
+
+    /** Replaces the current customer's factory reset protection accounts ({@link ResetProtectionAccounts#normalize}). */
+    public void saveResetProtectionAccounts(List<ResetProtectionAccounts.Account> accounts) {
+        SecurityContext.get().getCurrentUser().ifPresent(u -> this.mapper.saveResetProtectionAccounts(
+                u.getCustomerId(), ResetProtectionAccounts.toColumn(accounts)));
     }
 
     /**

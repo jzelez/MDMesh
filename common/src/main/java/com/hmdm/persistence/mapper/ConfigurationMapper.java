@@ -147,6 +147,7 @@ public interface ConfigurationMapper {
             "locationServices=#{locationServices}, " +
             "kioskLockVolume=#{kioskLockVolume}, " +
             "connectivityMode=#{connectivityMode}, " +
+            "factoryResetProtection=#{factoryResetProtection}, " +
             "backgroundImageFileId=#{backgroundImageFileId}, " +
             "backgroundImageSha256=#{backgroundImageSha256}, " +
             "backgroundImageFit=#{backgroundImageFit}, " +

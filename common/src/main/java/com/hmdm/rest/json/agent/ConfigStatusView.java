@@ -28,6 +28,17 @@ public class ConfigStatusView {
      * document it is sent); null without one. Not what the device shows: the agent doesn't report that yet.
      */
     private DesiredKioskBackgroundImage kioskBackgroundImage;
+    /**
+     * True when the configuration's document sets factory reset protection with accounts and the device's agent can't
+     * apply it (no {@code policy.factoryResetProtection}): the device counts as in sync, but a reset doesn't ask for
+     * the accounts.
+     */
+    private boolean resetProtectionNotEnforced;
+    /**
+     * True when the device's agent advertises {@code policy.factoryResetProtection}: it can apply FRP, and clear it
+     * on a wipe that asks for it (older agents ignore that request).
+     */
+    private boolean resetProtectionSupported;
 
     /** Sets {@link #kioskBackgroundImage} from the configuration's document (null: none). */
     public void setKioskBackgroundImageFrom(DesiredConfig doc) {

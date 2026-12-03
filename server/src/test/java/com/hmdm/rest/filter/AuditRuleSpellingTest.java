@@ -79,6 +79,7 @@ public class AuditRuleSpellingTest {
         sample(ResourceAuditInfo.UPDATE_DESIGN, "POST", "/rest/private/settings/design");
         sample(ResourceAuditInfo.UPDATE_USERROLES, "POST", "/rest/private/settings/userRoles/common");
         sample(ResourceAuditInfo.UPDATE_LANGUAGE, "POST", "/rest/private/settings/lang");
+        sample(ResourceAuditInfo.UPDATE_RESET_PROTECTION, "POST", "/rest/private/settings/resetProtection");
         sample(ResourceAuditInfo.UPDATE_PLUGINS, "POST", "/rest/plugin/main/private/disabled");
         sample(ResourceAuditInfo.UPDATE_USER, "PUT", "/rest/private/users");
         sample(ResourceAuditInfo.REMOVE_USER, "DELETE", "/rest/private/users/other/1");

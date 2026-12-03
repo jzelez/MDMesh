@@ -47,6 +47,7 @@
   "plugin.audit.action.agent.rollout.start": "Agent rollout started",
   "plugin.audit.action.agent.rollout.promote": "Agent rollout promoted to the rest of the fleet",
   "plugin.audit.action.agent.rollout.cancel": "Agent rollout cancelled or finished",
+  "plugin.audit.action.update.reset.protection": "Factory reset protection accounts updated",
   "plugin.audit.error": " - Error",
   "plugin.audit.tab.title": "Audit",
   "plugin.audit.all.items": "All actions",

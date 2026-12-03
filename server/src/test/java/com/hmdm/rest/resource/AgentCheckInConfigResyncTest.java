@@ -55,6 +55,8 @@ public class AgentCheckInConfigResyncTest {
         Device device;
         Configuration configuration;
         List<Application> apps = new ArrayList<>();
+        List<ManagedAppPermission> rules = Collections.emptyList();
+        List<String> frpAccounts;
 
         FakeUnsecureDAO() {
             super(null, null, null, null, null, null, null, null, null, null, null, null, null, null, "/tmp", 0, "x");
@@ -66,8 +68,9 @@ public class AgentCheckInConfigResyncTest {
             return apps;
         }
         @Override public List<ManagedAppPermission> getManagedAppPermissions(Integer configurationId) {
-            return Collections.emptyList();
+            return rules;
         }
+        @Override public List<String> getResetProtectionAccountIds(int customerId) { return frpAccounts; }
         @Override public List<Application> getPlainConfigurationApplications(Integer customerId, Integer id) {
             return apps;
         }
@@ -195,16 +198,34 @@ public class AgentCheckInConfigResyncTest {
             commands.add(c);
             super.insert(c);
         }
+        /** Rows as SELECT returns them: copies, so only the DAO's writes change what is stored. */
         @Override public List<AgentCommand> listPending(String n) {
             List<AgentCommand> out = new ArrayList<>();
-            for (AgentCommand c : commands) if ("pending".equals(c.getStatus())) out.add(c);
+            for (AgentCommand c : commands) if ("pending".equals(c.getStatus())) out.add(copy(c));
             return out;
         }
-        @Override public boolean claimForDelivery(Integer id, Long at) {
+
+        private static AgentCommand copy(AgentCommand c) {
+            AgentCommand d = new AgentCommand();
+            d.setId(c.getId());
+            d.setDeviceNumber(c.getDeviceNumber());
+            d.setType(c.getType());
+            d.setPayload(c.getPayload());
+            d.setRequiresCapability(c.getRequiresCapability());
+            d.setStatus(c.getStatus());
+            d.setCreatedAt(c.getCreatedAt());
+            d.setDeliveredAt(c.getDeliveredAt());
+            d.setCompletedAt(c.getCompletedAt());
+            d.setDetail(c.getDetail());
+            d.setAgentVersion(c.getAgentVersion());
+            return d;
+        }
+        @Override public boolean claimForDelivery(Integer id, Long at, String payload) {
             AgentCommand c = commands.get(id - 1);
             if (!"pending".equals(c.getStatus())) return false;
             c.setStatus("delivered");
             c.setDeliveredAt(at);
+            if (payload != null) c.setPayload(payload); // COALESCE(#{payload}, payload)
             return true;
         }
         @Override public void markResultWithTime(String n, Integer id, String status, String detail, Long at) {
@@ -327,6 +348,64 @@ public class AgentCheckInConfigResyncTest {
         int n = 0;
         for (AgentCommand c : commandDAO.commands) if (DesiredConfigBuilder.COMMAND_TYPE.equals(c.getType())) n++;
         return n;
+    }
+
+    /**
+     * A config.apply queued with every section, then delivered to an agent that stopped advertising one: the row keeps
+     * what was sent, so once the capability is back the full document goes out at the next check-in, not after the
+     * hour's backoff for a revision already done.
+     */
+    private void resentWhenTheCapabilityComesBack(String section, String capsWithout, String capsWith)
+            throws Exception {
+        AgentCommand full = new AgentCommand();
+        full.setDeviceNumber(NUMBER);
+        full.setType(DesiredConfigBuilder.COMMAND_TYPE);
+        full.setRequiresCapability(DesiredConfigBuilder.CAPABILITY);
+        full.setPayload(DesiredConfigBuilder.toPayloadJson(reconciler.currentDocument(unsecureDAO.device)));
+        full.setStatus("pending");
+        full.setCreatedAt(System.currentTimeMillis());
+        commandDAO.insert(full);
+        assertEquals(true, full.getPayload().contains("\"" + section + "\""));
+
+        agentCaps = capsWithout;
+        assertEquals(1, checkIn("0.7.0", null).size());
+        // The stored row, not the copy the check-in read: it holds what was sent only if the claim saved it.
+        AgentCommand row = commandDAO.commands.get(0);
+        assertEquals("delivered", row.getStatus());
+        com.fasterxml.jackson.databind.JsonNode sent = new ObjectMapper().readTree(row.getPayload());
+        assertEquals("the row holds what was sent", false, sent.has(section));
+        String sentRevision = sent.get("revision").asText();
+        assertEquals(0, checkIn("0.7.0", sentRevision).size()); // acked done, in sync for what it can apply
+
+        agentCaps = capsWith;
+        List<com.hmdm.rest.json.agent.AgentCommand> resent = checkIn("0.7.0", sentRevision);
+        assertEquals("no hour's wait", 1, resent.size());
+        assertEquals(true, commandDAO.commands.get(1).getPayload().contains("\"" + section + "\""));
+    }
+
+    @Test
+    public void factory_reset_protection_is_sent_as_soon_as_the_capability_comes_back() throws Exception {
+        unsecureDAO.configuration.setFactoryResetProtection("on");
+        unsecureDAO.frpAccounts = Collections.singletonList("117234567890123456789");
+        resentWhenTheCapabilityComesBack("factoryResetProtection", CAPS,
+                "{\"device\":[\"configApply\"],\"policy\":[\"safeBoot\",\"factoryResetProtection\"],"
+                        + "\"appManagement\":[\"runtimePermissions\"]}");
+    }
+
+    @Test
+    public void app_permission_rules_are_sent_as_soon_as_the_capability_comes_back() throws Exception {
+        Application app = new Application();
+        app.setId(4);
+        app.setPkg("org.example.camera");
+        app.setAction(DesiredConfigBuilder.ACTION_INSTALL);
+        unsecureDAO.apps.add(app);
+        ManagedAppPermission rule = new ManagedAppPermission();
+        rule.setApplicationId(4);
+        rule.setPermission("android.permission.CAMERA");
+        rule.setState("deny");
+        unsecureDAO.rules = Collections.singletonList(rule);
+        resentWhenTheCapabilityComesBack("appPermissions",
+                "{\"device\":[\"configApply\"],\"policy\":[\"safeBoot\"]}", CAPS);
     }
 
     @Test

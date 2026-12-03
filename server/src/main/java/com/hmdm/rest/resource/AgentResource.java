@@ -562,17 +562,28 @@ public class AgentResource {
             // An app.install queued before hashes were required has none: give it one now (this response tells the
             // agent to refuse an install without), or end it with the reason when there is definitely none. A lookup
             // that failed (the database, say) leaves it pending for the next check-in.
+            // What the row should hold once delivered: only a config.apply without sections is stored as sent, so
+            // reconciliation compares with it. An app.install keeps its queued payload (the rollout's dedupe compares
+            // that one), hash or not.
+            String storedAsSent = null;
             try {
                 stored.setPayload(installHashes.forDelivery(stored, device.getCustomerId()));
+                // A wipe that would no longer clear factory reset protection fails instead of wiping with it kept.
+                com.hmdm.rest.resource.support.WipeResetProtection.checkDelivery(stored, deviceTokens);
+                // A config.apply queued before the device lost a capability goes without the sections it can't apply.
+                String queued = stored.getPayload();
+                stored.setPayload(com.hmdm.rest.resource.support.ConfigReconciler.forDelivery(stored, deviceTokens));
+                if (!java.util.Objects.equals(queued, stored.getPayload())) storedAsSent = stored.getPayload();
             } catch (InstallIntegrity.LookupFailedException e) {
                 logger.warn("Command {} for device {} held back: {}", stored.getId(), deviceNumber, e.toString());
                 continue;
             } catch (IllegalArgumentException e) {
-                commandDAO.markResultWithTime(deviceNumber, stored.getId(), "failed", e.getMessage(), now);
+                // Only while still pending: a concurrent check-in that already delivered it keeps it.
+                commandDAO.failPending(deviceNumber, stored.getId(), e.getMessage(), now);
                 continue;
             }
             // Atomically claim it so a concurrent check-in can't deliver the same command twice.
-            if (commandDAO.claimForDelivery(stored, now)) {
+            if (commandDAO.claimForDelivery(stored, now, storedAsSent)) {
                 commands.add(toWire(stored));
                 if (WIPE_COMMAND.equals(stored.getType())) {
                     commandDAO.markWiped(deviceNumber, now);

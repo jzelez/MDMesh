@@ -154,6 +154,18 @@ public interface CommonMapper {
     })
     void saveMiscSettings(Settings settings);
 
+    /** The customer's factory reset protection accounts, a JSON array (ResetProtectionAccounts); null for none. */
+    @Select("SELECT frpAccounts FROM settings WHERE customerId = #{customerId} LIMIT 1")
+    String getResetProtectionAccounts(@Param("customerId") int customerId);
+
+    /** Stores the customer's factory reset protection accounts (a JSON array, null for none), and nothing else. */
+    @Insert({
+            "INSERT INTO settings (frpAccounts, customerId) VALUES (#{accounts}, #{customerId}) " +
+                    "ON CONFLICT ON CONSTRAINT settings_customer_unique DO " +
+                    "UPDATE SET frpAccounts = EXCLUDED.frpAccounts"
+    })
+    void saveResetProtectionAccounts(@Param("customerId") int customerId, @Param("accounts") String accounts);
+
     @Select({"SELECT COUNT(*) FROM settings"})
     int getSettingsCount();
 

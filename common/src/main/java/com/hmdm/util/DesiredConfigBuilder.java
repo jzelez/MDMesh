@@ -13,6 +13,7 @@ import com.hmdm.rest.json.agent.DesiredKioskBackgroundImage;
 import com.hmdm.rest.json.agent.DesiredKioskFeatures;
 import com.hmdm.rest.json.agent.DesiredKioskTheme;
 import com.hmdm.rest.json.agent.DesiredLocation;
+import com.hmdm.rest.json.agent.DesiredResetProtection;
 import com.hmdm.rest.json.agent.DesiredAppPermissions;
 import com.hmdm.persistence.domain.ManagedAppPermission;
 
@@ -44,6 +45,12 @@ public final class DesiredConfigBuilder {
     public static final String CAPABILITY = "device.configApply";
     /** Agent support token for the optional per-app runtime permission document section. */
     public static final String APP_PERMISSIONS_CAPABILITY = "app.runtimePermissions";
+    /** Agent support token for the optional factory reset protection section (protocol 1.13). */
+    public static final String RESET_PROTECTION_CAPABILITY = "policy.factoryResetProtection";
+    /** {@code configurations.factoryResetProtection}: require the customer's accounts after an untrusted reset. */
+    public static final String RESET_PROTECTION_ON = "on";
+    /** {@code configurations.factoryResetProtection}: clear the policy MDMesh set. */
+    public static final String RESET_PROTECTION_OFF = "off";
     public static final String POLICY_PREFIX = "policies.";
     public static final String KEY_KIOSK = "kiosk";
     public static final String KEY_LOCATION = "location";
@@ -67,6 +74,17 @@ public final class DesiredConfigBuilder {
      */
     public static DesiredConfig build(Configuration cfg, List<Application> apps,
                                       Collection<DesiredConfigContributor> contributors) {
+        return build(cfg, apps, contributors, null);
+    }
+
+    /**
+     * @param resetProtectionAccounts the customer's factory reset protection account IDs
+     *                                ({@link ResetProtectionAccounts#ids}: never their emails); null or empty = none, so
+     *                                a configuration with it on sends nothing
+     */
+    public static DesiredConfig build(Configuration cfg, List<Application> apps,
+                                      Collection<DesiredConfigContributor> contributors,
+                                      List<String> resetProtectionAccounts) {
         DesiredConfig d = new DesiredConfig();
         d.setConfigurationId(cfg.getId());
         List<Application> appList = apps == null ? Collections.<Application>emptyList() : apps;
@@ -83,6 +101,7 @@ public final class DesiredConfigBuilder {
             d.setConnectivity(c);
         }
         d.setAppPermissions(appPermissions(cfg, appList));
+        d.setFactoryResetProtection(resetProtection(cfg.getFactoryResetProtection(), resetProtectionAccounts));
         // Last, once core's sections are built from cfg, so a contributor can't change them.
         contribute(policies, cfg, Collections.unmodifiableList(appList), contributors);
         d.setRevision(revision(d));
@@ -117,6 +136,34 @@ public final class DesiredConfigBuilder {
     public static String connectivityMode(String mode) {
         if (CONNECTIVITY_ADAPTIVE.equals(mode) || CONNECTIVITY_ALWAYS_ON.equals(mode)) return mode;
         return null;
+    }
+
+    /**
+     * The configuration's factory reset protection mode (protocol 1.13): {@code on}, {@code off}, or null when it is not
+     * managed (NULL, or a value this server doesn't know).
+     */
+    public static String resetProtectionMode(String mode) {
+        if (RESET_PROTECTION_ON.equals(mode) || RESET_PROTECTION_OFF.equals(mode)) return mode;
+        return null;
+    }
+
+    /**
+     * The factory reset protection section: {@code on} with accounts sends them, {@code off} sends none (clear the
+     * policy). Not managed, or {@code on} without accounts, omits it, so the document keeps its revision.
+     */
+    private static DesiredResetProtection resetProtection(String mode, List<String> accounts) {
+        String managed = resetProtectionMode(mode);
+        List<String> sent;
+        if (RESET_PROTECTION_OFF.equals(managed)) {
+            sent = Collections.<String>emptyList();
+        } else if (RESET_PROTECTION_ON.equals(managed) && accounts != null && !accounts.isEmpty()) {
+            sent = new ArrayList<String>(accounts);
+        } else {
+            return null;
+        }
+        DesiredResetProtection section = new DesiredResetProtection();
+        section.setAccounts(sent);
+        return section;
     }
 
     /**
@@ -316,18 +363,48 @@ public final class DesiredConfigBuilder {
 
     /** Canonical JSON of the document WITHOUT the revision field. */
     public static String canonicalJson(DesiredConfig doc) {
+        return canonicalJson(PLAIN.convertValue(doc, Map.class));
+    }
+
+    private static String canonicalJson(Map<?, ?> asMap) {
         try {
-            Map<?, ?> asMap = PLAIN.convertValue(doc, Map.class);
-            asMap.remove("revision");
-            return PLAIN.writeValueAsString(sorted(asMap));
+            Map<?, ?> copy = new java.util.LinkedHashMap<Object, Object>(asMap);
+            copy.remove("revision");
+            return PLAIN.writeValueAsString(sorted(copy));
         } catch (Exception e) {
             throw new IllegalStateException("cannot canonicalise desired config", e);
         }
     }
 
     public static String revision(DesiredConfig doc) {
+        return sha256(canonicalJson(doc));
+    }
+
+    /**
+     * A queued document ({@link #toPayloadJson}) without its top-level {@code sections}, under the revision of what is
+     * left: the same revision {@link #revision} gives the document built without them. The payload as it is when it
+     * has none of them, or is not a JSON object.
+     */
+    public static String withoutSections(String payloadJson, Collection<String> sections) {
+        Map<String, Object> doc;
         try {
-            byte[] h = MessageDigest.getInstance("SHA-256").digest(canonicalJson(doc).getBytes(StandardCharsets.UTF_8));
+            doc = PLAIN.readValue(payloadJson, new com.fasterxml.jackson.core.type.TypeReference<
+                    java.util.LinkedHashMap<String, Object>>() {});
+        } catch (Exception e) {
+            return payloadJson;
+        }
+        if (doc == null || !doc.keySet().removeAll(sections)) return payloadJson;
+        doc.put("revision", sha256(canonicalJson(doc)));
+        try {
+            return PLAIN.writeValueAsString(doc);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static String sha256(String canonical) {
+        try {
+            byte[] h = MessageDigest.getInstance("SHA-256").digest(canonical.getBytes(StandardCharsets.UTF_8));
             StringBuilder sb = new StringBuilder(64);
             for (byte b : h) sb.append(String.format("%02x", b));
             return sb.toString();

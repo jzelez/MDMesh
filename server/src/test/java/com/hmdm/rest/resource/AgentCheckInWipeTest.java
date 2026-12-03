@@ -40,11 +40,17 @@ public class AgentCheckInWipeTest {
     private static final String SECRET = "s3cret";
     private static final String DEVICE = "dev-1";
 
-    /** What the check-in finds queued, and the device's stored wipedAt. */
+    /** What the check-in finds queued, and the device's stored wipedAt and capabilities. */
     private String pendingType;
+    private String pendingPayload;
     private Long wipedAt;
+    private String capabilities;
+    /** The command row's status in the database; the check-in reads a pending snapshot of it. */
+    private String rowStatus = "pending";
 
     private final List<String> calls = new ArrayList<>();
+    /** Results the server set itself: a command it failed instead of delivering. */
+    private final List<String> serverResults = new ArrayList<>();
     private AgentResource resource;
 
     @Before
@@ -65,8 +71,19 @@ public class AgentCheckInWipeTest {
             @Override public void touchLastUpdate(String n) { }
             @Override public void expireStale(String n, long a, long b) { }
             @Override public void updateDeviceCapabilities(String n, String json) { }
-            @Override public String getDeviceCapabilities(String n) { return null; }
-            @Override public void markResultWithTime(String n, Integer id, String status, String detail, Long at) { }
+            @Override public String getDeviceCapabilities(String n) { return capabilities; }
+            @Override public void markResultWithTime(String n, Integer id, String status, String detail, Long at) {
+                // status NOT IN ('done','failed','unsupported')
+                if (!"done".equals(rowStatus) && !"failed".equals(rowStatus) && !"unsupported".equals(rowStatus)) {
+                    rowStatus = status;
+                }
+            }
+            @Override public boolean failPending(String n, Integer id, String detail, Long at) {
+                if (!"pending".equals(rowStatus)) return false; // AND status = 'pending'
+                rowStatus = "failed";
+                serverResults.add(id + ":failed:" + detail);
+                return true;
+            }
             @Override public void recordConfigApplyDone(String n, Integer id) { }
             @Override public List<AgentCommand> listPending(String n) {
                 if (pendingType == null) return Collections.emptyList();
@@ -74,10 +91,11 @@ public class AgentCheckInWipeTest {
                 c.setId(9);
                 c.setDeviceNumber(DEVICE);
                 c.setType(pendingType);
+                c.setPayload(pendingPayload);
                 c.setStatus("pending");
                 return Collections.singletonList(c);
             }
-            @Override public boolean claimForDelivery(Integer id, Long at) { return true; }
+            @Override public boolean claimForDelivery(Integer id, Long at, String payload) { return true; }
             @Override public void markWiped(String n, long at) { calls.add("markWiped:" + n); }
             @Override public boolean clearWipedForCommand(String n, Integer id) {
                 calls.add("clearWipedForCommand:" + id);
@@ -127,6 +145,45 @@ public class AgentCheckInWipeTest {
         pendingType = "device.wipe";
         assertEquals(1, checkIn().size());
         assertEquals(Collections.singletonList("markWiped:" + DEVICE), calls);
+    }
+
+    @Test
+    public void aWipeThatClearsFrpIsDeliveredToADeviceThatAdvertisesIt() {
+        pendingType = "device.wipe";
+        pendingPayload = "{\"resetProtection\":\"clear\"}";
+        capabilities = "{\"policy\":[\"factoryResetProtection\"]}";
+        assertEquals(1, checkIn().size());
+        assertEquals(Collections.singletonList("markWiped:" + DEVICE), calls);
+    }
+
+    @Test
+    public void aWipeThatClearsFrpFailsInsteadOfWipingADeviceThatNoLongerAdvertisesIt() {
+        // An older agent would ignore the clear and wipe with factory reset protection kept.
+        pendingType = "device.wipe";
+        pendingPayload = "{\"resetProtection\":\"clear\"}";
+        capabilities = "{\"policy\":[\"factoryReset\"]}";
+        assertTrue(checkIn().isEmpty());
+        assertTrue("not marked wiped", calls.isEmpty());
+        assertEquals(1, serverResults.size());
+        assertTrue(serverResults.get(0), serverResults.get(0).startsWith("9:failed:not delivered: the device no longer "
+                + "advertises policy.factoryResetProtection"));
+    }
+
+    @Test
+    public void aClearWipeAnotherCheckInAlreadyDeliveredIsNotFailedAndItsResultIsTaken() {
+        // Two check-ins overlap: this one read the wipe as pending, the other one claimed and delivered it meanwhile.
+        pendingType = "device.wipe";
+        pendingPayload = "{\"resetProtection\":\"clear\"}";
+        capabilities = "{\"policy\":[\"factoryReset\"]}";
+        rowStatus = "delivered";
+
+        assertTrue(checkIn().isEmpty());
+        assertEquals("the delivered row is left alone", "delivered", rowStatus);
+        assertTrue(serverResults.toString(), serverResults.isEmpty());
+
+        pendingType = null;
+        checkIn(result("done"));
+        assertEquals("the device's result is taken", "done", rowStatus);
     }
 
     @Test

@@ -51,6 +51,7 @@ public class AuditBodyMaskingTest {
         route(ResourceAuditInfo.UPDATE_DESIGN, "POST", "/rest/private/settings/design");
         route(ResourceAuditInfo.UPDATE_USERROLES, "POST", "/rest/private/settings/userRoles/common");
         route(ResourceAuditInfo.UPDATE_LANGUAGE, "POST", "/rest/private/settings/lang");
+        route(ResourceAuditInfo.UPDATE_RESET_PROTECTION, "POST", "/rest/private/settings/resetProtection");
         route(ResourceAuditInfo.UPDATE_PLUGINS, "POST", "/rest/plugin/main/private/disabled");
         route(ResourceAuditInfo.UPDATE_USER, "PUT", "/rest/private/users");
         route(ResourceAuditInfo.UPDATE_USER_DETAILS, "PUT", "/rest/private/users/details");

@@ -9,6 +9,7 @@ import com.hmdm.persistence.domain.Configuration;
 import com.hmdm.persistence.domain.Device;
 import com.hmdm.rest.json.agent.DesiredAppPermissions;
 import com.hmdm.rest.json.agent.DesiredConfig;
+import com.hmdm.rest.json.agent.DesiredResetProtection;
 import com.hmdm.util.AgentCapabilityTokens;
 import com.hmdm.util.ConfigReconcileDecision;
 import com.hmdm.util.DesiredConfigBuilder;
@@ -80,45 +81,93 @@ public class ConfigReconciler {
         // devices as a new revision instead of a URL the agent refuses.
         if (backgroundImageUrls != null) cfg.setBackgroundImageUrl(backgroundImageUrls.current(cfg));
         List<Application> apps = unsecureDAO.getPlainConfigurationAppsOptimized(cfg.getId());
-        return DesiredConfigBuilder.build(cfg, apps, extensionPoints.contributors(cfg.getCustomerId()));
+        // Read with the document, so a change in Settings reaches the devices as a new revision.
+        List<String> resetProtectionAccounts = DesiredConfigBuilder.RESET_PROTECTION_ON.equals(
+                DesiredConfigBuilder.resetProtectionMode(cfg.getFactoryResetProtection()))
+                ? unsecureDAO.getResetProtectionAccountIds(cfg.getCustomerId()) : null;
+        return DesiredConfigBuilder.build(cfg, apps, extensionPoints.contributors(cfg.getCustomerId()),
+                resetProtectionAccounts);
     }
 
     /**
      * The document as this device receives it. An agent without {@code app.runtimePermissions} gets it without the
-     * appPermissions section, under the revision of what it gets: it can't apply the rules, and must not be sent the
-     * same document again and again for reporting a revision it never had.
+     * appPermissions section, and one without {@code policy.factoryResetProtection} without the factoryResetProtection
+     * section, under the revision of what it gets: it can't apply them, and must not be sent the same document again
+     * and again for reporting a revision it never had.
      */
     DesiredConfig currentDocument(Device device, Set<String> deviceTokens) {
         DesiredConfig doc = currentDocument(device);
-        if (doc != null && doc.getAppPermissions() != null && !managesAppPermissions(deviceTokens)) {
-            doc.setAppPermissions(null);
-            doc.setRevision(DesiredConfigBuilder.revision(doc));
-        }
+        if (doc == null) return null;
+        boolean dropRules = doc.getAppPermissions() != null && !managesAppPermissions(deviceTokens);
+        boolean dropResetProtection = doc.getFactoryResetProtection() != null && !managesResetProtection(deviceTokens);
+        if (dropRules) doc.setAppPermissions(null);
+        if (dropResetProtection) doc.setFactoryResetProtection(null);
+        if (dropRules || dropResetProtection) doc.setRevision(DesiredConfigBuilder.revision(doc));
         return doc;
+    }
+
+    /**
+     * A queued command's payload as it is delivered to a device with {@code deviceTokens}: a config.apply queued before
+     * the device stopped advertising a capability goes without the sections it gates, under the revision of what it
+     * gets, as {@link #currentDocument(Device, Set)} builds it now. Anything else as it is.
+     */
+    public static String forDelivery(AgentCommand command, Set<String> deviceTokens) {
+        if (!DesiredConfigBuilder.COMMAND_TYPE.equals(command.getType()) || command.getPayload() == null) {
+            return command.getPayload();
+        }
+        List<String> dropped = new java.util.ArrayList<String>();
+        if (!managesAppPermissions(deviceTokens)) dropped.add("appPermissions");
+        if (!managesResetProtection(deviceTokens)) dropped.add("factoryResetProtection");
+        return dropped.isEmpty() ? command.getPayload()
+                : DesiredConfigBuilder.withoutSections(command.getPayload(), dropped);
     }
 
     private static boolean managesAppPermissions(Set<String> deviceTokens) {
         return AgentCapabilityTokens.isAllowed(DesiredConfigBuilder.APP_PERMISSIONS_CAPABILITY, deviceTokens);
     }
 
+    /** Whether the device's agent advertises {@code policy.factoryResetProtection}, so it can apply and clear FRP. */
+    public static boolean managesResetProtection(Set<String> deviceTokens) {
+        return AgentCapabilityTokens.isAllowed(DesiredConfigBuilder.RESET_PROTECTION_CAPABILITY, deviceTokens);
+    }
+
     /**
      * The revision the console compares with the one the device applied, for its sync status. An agent that can apply
      * app permission rules must have applied the whole document. One that can't is in sync with the document it gets
      * when the configuration has no rules (nothing is missing), and never when it has some: its device doesn't enforce
-     * them, so it must not show as in sync.
+     * them, so it must not show as in sync. Factory reset protection is skipped on a device that can't apply it (no
+     * Play services FRP agent, before Android 11, not Device Owner): such a device is in sync with the document it
+     * gets, and the console marks it instead ({@link #resetProtectionNotEnforced}).
      *
      * @param doc the configuration's document ({@link #statusDocument}), left as it was; null gives null
      */
     public static String statusRevision(DesiredConfig doc, Set<String> deviceTokens) {
         if (doc == null) return null;
         List<DesiredAppPermissions> rules = doc.getAppPermissions();
-        if (rules == null || !rules.isEmpty() || managesAppPermissions(deviceTokens)) return doc.getRevision();
-        doc.setAppPermissions(null);
+        boolean managesRules = managesAppPermissions(deviceTokens);
+        if (rules != null && !rules.isEmpty() && !managesRules) return doc.getRevision();
+        DesiredResetProtection resetProtection = doc.getFactoryResetProtection();
+        boolean dropRules = rules != null && !managesRules;
+        boolean dropResetProtection = resetProtection != null && !managesResetProtection(deviceTokens);
+        if (!dropRules && !dropResetProtection) return doc.getRevision();
+        if (dropRules) doc.setAppPermissions(null);
+        if (dropResetProtection) doc.setFactoryResetProtection(null);
         try {
             return DesiredConfigBuilder.revision(doc);
         } finally {
             doc.setAppPermissions(rules);
+            doc.setFactoryResetProtection(resetProtection);
         }
+    }
+
+    /**
+     * True when the configuration's document ({@link #statusDocument}) sets factory reset protection with accounts and
+     * the device can't apply it: it is in sync, but a reset doesn't ask for the accounts.
+     */
+    public static boolean resetProtectionNotEnforced(DesiredConfig doc, Set<String> deviceTokens) {
+        DesiredResetProtection section = doc == null ? null : doc.getFactoryResetProtection();
+        return section != null && section.getAccounts() != null && !section.getAccounts().isEmpty()
+                && !managesResetProtection(deviceTokens);
     }
 
     /**
