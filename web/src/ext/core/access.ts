@@ -105,4 +105,10 @@ export const CORE_ACTION_ACCESS = {
    * DELETE /{id} both check copy_config. Duplicate has no route of its own: it opens the copy it made.
    */
   copyConfig: { permission: 'copy_config' },
+  /**
+   * Settings' Factory reset protection section (the Google accounts a reset device asks for): SettingsResource
+   * POST /resetProtection checks settings. The section is left out without it; the configuration editor's warning
+   * reads the list too, and says nothing when it can't.
+   */
+  resetProtection: { permission: 'settings' },
 } as const satisfies Record<string, Requirement>;

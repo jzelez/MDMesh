@@ -29,3 +29,18 @@ describe('wire keys', () => {
     for (const w of wires) expect(sent, w).toContain(w);
   });
 });
+
+describe('Factory reset protection field', () => {
+  const field = CONFIG_FIELDS.find((f) => f.key === 'factoryResetProtection');
+
+  it('is Not managed / On / Off in Security, sent to devices', () => {
+    expect(field).toMatchObject({ type: 'enum', group: 'Security', enforced: true, notManaged: true });
+    expect(field?.options?.map((o) => o.value)).toEqual(['on', 'off']);
+    expect(field?.help.length).toBeLessThanOrEqual(80);
+  });
+
+  it('says what it needs and that it does not bring the device back', () => {
+    expect(field?.more).toContain('Android 11 or later, Google Play services and a Play Protect certified build');
+    expect(field?.more).toContain('does not bring the device back to MDMesh');
+  });
+});

@@ -51,7 +51,7 @@ const FLAG_UI: Record<string, { labels: [string, string]; falseFirst?: boolean }
 };
 
 /** Enums shown as a segmented control in the main editor; others are selects. */
-const SEGMENTED_ENUMS: ReadonlySet<string> = new Set(['iconSize', 'requestUpdates']);
+const SEGMENTED_ENUMS: ReadonlySet<string> = new Set(['iconSize', 'requestUpdates', 'factoryResetProtection']);
 
 /** Text-like change: emptying a field whose stored value was null keeps null, so it doesn't count as a change. */
 const textValue = (v: string, stored: unknown) => (v === '' && stored == null ? stored : v);
@@ -91,12 +91,14 @@ export function FieldControl({ def, value, stored, onChange, disabled, labelId, 
     case 'enum': {
       const numeric = typeof def.options?.[0]?.value === 'number';
       if (SEGMENTED_ENUMS.has(def.key)) {
-        // null selects nothing: never coerce an unset value to an option.
+        // null selects nothing, unless the field offers Not managed: never coerce an unset value to an option.
+        const options = (def.options ?? []).map((o) => ({ value: o.value as string | number | null, label: o.label }));
+        if (def.notManaged) options.unshift({ value: null, label: DEFAULT_SEGMENTS[0].label });
         return (
-          <Segmented<string | number>
+          <Segmented<string | number | null>
             {...aria}
-            options={(def.options ?? []).map((o) => ({ value: o.value, label: o.label }))}
-            value={value == null ? undefined : (value as string | number)}
+            options={options}
+            value={value == null ? (def.notManaged ? null : undefined) : (value as string | number)}
             onChange={onChange}
             disabled={disabled}
           />

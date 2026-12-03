@@ -11,5 +11,74 @@
   },
   "app.notFound.title": {
     "defaultMessage": "Page not found"
+  },
+  "config.resetProtection.noAccounts": {
+    "defaultMessage": "No Google accounts are set in <link>Settings → Factory reset protection</link>, so this configuration sends none. Devices keep the accounts they already applied; other devices get no protection. To clear it from devices, set this to Off."
+  },
+  "config.resetProtection.suggestFactoryReset": {
+    "defaultMessage": "Set <b>Factory reset</b> to Block: a reset from Settings skips factory reset protection."
+  },
+  "device.config.resetProtectionNotEnforced": {
+    "defaultMessage": "Factory reset protection is not enforced on this device. It needs Android 11 or later, Device Owner, Google Play services and an agent that supports it."
+  },
+  "settings.resetProtection.add": {
+    "defaultMessage": "Add account"
+  },
+  "settings.resetProtection.digits": {
+    "defaultMessage": "An account ID is digits only. Check: {ids}"
+  },
+  "settings.resetProtection.email": {
+    "defaultMessage": "An email has one @ and no spaces. Check: {emails}"
+  },
+  "settings.resetProtection.emailLabel": {
+    "defaultMessage": "Email (optional)"
+  },
+  "settings.resetProtection.help": {
+    "defaultMessage": "An account ID is digits only; at most {max} accounts. To find an ID, sign in as that account and run the People API’s <link>people.get</link> with resourceName <code>people/me</code>: the ID is the number in <code>people/…</code> in the answer. The email is shown here only, so you know which account to type at setup; devices never get it."
+  },
+  "settings.resetProtection.idLabel": {
+    "defaultMessage": "Account ID"
+  },
+  "settings.resetProtection.intro": {
+    "defaultMessage": "After a reset from recovery mode, a device whose configuration turns Factory reset protection on asks for one of these Google accounts during setup. Use at least two accounts: if nobody can sign in to any of them, a reset device can’t be set up again."
+  },
+  "settings.resetProtection.loading": {
+    "defaultMessage": "Loading the accounts"
+  },
+  "settings.resetProtection.newAccount": {
+    "defaultMessage": "A new Google account may not work for factory reset protection for its first 72 hours."
+  },
+  "settings.resetProtection.noId": {
+    "defaultMessage": "An account with an email needs its account ID."
+  },
+  "settings.resetProtection.onlyOne": {
+    "defaultMessage": "Add a second account: if nobody can sign in to the only account, a reset device can’t be set up again."
+  },
+  "settings.resetProtection.refused": {
+    "defaultMessage": "The server didn’t take this list: 1 to {max} accounts, account IDs digits only."
+  },
+  "settings.resetProtection.remove": {
+    "defaultMessage": "Remove account {n}"
+  },
+  "settings.resetProtection.save": {
+    "defaultMessage": "Save"
+  },
+  "settings.resetProtection.saveFailed": {
+    "defaultMessage": "Couldn’t save factory reset protection"
+  },
+  "settings.resetProtection.saved": {
+    "defaultMessage": "Factory reset protection saved"
+  },
+  "settings.resetProtection.savedBody": {
+    "defaultMessage": "{count, plural, =0 {No accounts: configurations with it On send none, so devices keep the accounts they already applied. To clear them, set those configurations to Off.} one {# account. Devices get it with their configuration.} other {# accounts. Devices get them with their configuration.}}"
+  },
+  "settings.resetProtection.thing": {
+    "defaultMessage": "the factory reset protection accounts"
+  },
+  "settings.resetProtection.title": {
+    "defaultMessage": "Factory reset protection"
+  },
+  "settings.resetProtection.tooMany": {
+    "defaultMessage": "At most {max} accounts."
   }
 }

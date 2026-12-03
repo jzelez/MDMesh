@@ -37,6 +37,8 @@ const commandMessages: Record<string, string> = {
   'error.agent.command.noConfiguration': 'The device has no configuration, so there is no configured kiosk to return to.',
   'error.agent.command.serverOwned': 'The server sends the configuration itself. Use Retry apply on the device page.',
   'error.agent.command.bulkForbidden': BULK_FORBIDDEN_TEXT,
+  'error.agent.command.resetProtectionUnsupported':
+    'This device’s agent can’t clear factory reset protection. Untick “Also clear factory reset protection” to factory reset it with the protection kept.',
   'error.agent.device.unknown': 'The server has no device with this number. It may have been deleted.',
 };
 /** What a refused command (or Install configuration apps, or Retry apply) says, by the server's error key. */
@@ -94,9 +96,19 @@ export async function bulkQueueCommand(
 export interface ActionParam {
   key: string;
   label: string;
-  kind: 'text' | 'password' | 'number';
+  /** `checkbox`: unchecked by default; its value is 'true' when checked, '' otherwise. */
+  kind: 'text' | 'password' | 'number' | 'checkbox';
   required?: boolean;
   placeholder?: string;
+  /** One line under the control. */
+  hint?: string;
+  /** checkbox: one more line under it, shown only while it is unchecked. */
+  uncheckedHint?: string;
+  /**
+   * checkbox: what the dialog says when the option goes away while ticked (the device no longer supports it). The
+   * typed confirmation is cleared with it, so the command without it is confirmed anew.
+   */
+  withdrawnHint?: string;
 }
 
 export interface CommandTemplateExt extends CommandTemplate {
@@ -172,7 +184,18 @@ export const ACTION_TEMPLATES: CommandTemplateExt[] = [
   {
     key: 'wipe', label: 'Factory reset', title: 'Factory reset?', group: 'destructive', danger: true,
     description: 'Erases all data. This can’t be undone.', confirm: 'type-to-confirm',
+    params: [{
+      key: 'resetProtection', label: 'Also clear factory reset protection', kind: 'checkbox',
+      hint: 'For a device you return or reuse. Leave it off for a lost or stolen device.',
+      uncheckedHint: 'Setup after the reset is expected to ask for one of the factory reset protection accounts, if the device’s configuration turns it on.',
+      withdrawnHint: 'This device no longer supports clearing factory reset protection. To factory reset it with the protection kept, confirm again.',
+    }],
     request: { type: 'device.wipe', requiresCapability: 'device.wipe' },
+    // Unchecked: no payload, so the device keeps factory reset protection (docs/factory-reset-protection.md).
+    build: (v) => ({
+      type: 'device.wipe', requiresCapability: 'device.wipe',
+      ...(v.resetProtection === 'true' ? { payload: JSON.stringify({ resetProtection: 'clear' }) } : {}),
+    }),
   },
   {
     key: 'power-adaptive', label: 'Connectivity: Battery-saver', group: 'safe',

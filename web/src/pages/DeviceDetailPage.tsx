@@ -86,6 +86,7 @@ import {
 } from '../data/kiosk';
 import { ISSUE_REASON, issueKind, presenceOf } from '../data/fleetHealth';
 import { notConnected } from '../data/presence';
+import { withResetProtectionOption } from '../data/resetProtection';
 import { useNow } from '../data/useNow';
 import {
   DASH,
@@ -1233,7 +1234,7 @@ export function DeviceDetailPage() {
         <ActionDialog
           key={`${shownDialog.key}-${dialogSeq}`}
           open={dialog != null}
-          template={shownDialog}
+          template={withResetProtectionOption(shownDialog, cfgStatus?.resetProtectionSupported)}
           device={device}
           busy={busy}
           onCancel={() => setDialog(null)}

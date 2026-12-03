@@ -1,8 +1,10 @@
 import { useId, useMemo, useState, type ReactNode } from 'react';
+import { FormattedMessage } from 'react-intl';
 import { Link } from 'react-router';
 import {
   ACTION_TEMPLATES,
   CLEAR_PIN_LOCKOUT_AGENT,
+  type ActionParam,
   type CommandHistoryItem,
   type CommandTemplateExt,
 } from '../api/commands';
@@ -16,6 +18,7 @@ import {
   Callout,
   Card,
   CardHeader,
+  Checkbox,
   EmptyState,
   Field,
   IconAlert,
@@ -192,6 +195,15 @@ export function ConfigPanel({
       </p>
     </details>
   );
+  // The device is in sync without it: the server leaves the section out for a device that can't take it.
+  const resetProtectionNote = status.resetProtectionNotEnforced ? (
+    <p className="v2-device-cfg__note">
+      <FormattedMessage
+        id="device.config.resetProtectionNotEnforced"
+        defaultMessage="Factory reset protection is not enforced on this device. It needs Android 11 or later, Device Owner, Google Play services and an agent that supports it."
+      />
+    </p>
+  ) : null;
   const edit = (
     <ButtonLink to={paths.configuration(cfgId)}>
       Edit {configName ?? 'configuration'}
@@ -216,6 +228,7 @@ export function ConfigPanel({
             <OutcomeGrid list={outcomes} />
           </details>
         ) : null}
+        {resetProtectionNote}
         <div className="v2-device-cfg__actions">
           {edit}
           {revisionLine}
@@ -309,6 +322,7 @@ export function ConfigPanel({
       }
     >
       {outcomes.length ? <OutcomeGrid list={outcomes} /> : null}
+      {resetProtectionNote}
       <div className="v2-device-cfg__actions">
         {retryable && onRetry ? (
           <Button variant="primary" icon={<IconSync />} disabled={busy} onClick={onRetry}>
@@ -643,6 +657,42 @@ export function DialogTarget({ device }: { device: Pick<DeviceView, 'number' | '
   );
 }
 
+/** A checkbox param: its hint, and its `uncheckedHint` while it is unchecked, under it. */
+function CheckboxParam({
+  param,
+  idPrefix,
+  checked,
+  onChange,
+}: {
+  param: ActionParam;
+  idPrefix: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  const hintId = param.hint ? `${idPrefix}-hint` : undefined;
+  const uncheckedId = param.uncheckedHint && !checked ? `${idPrefix}-unchecked` : undefined;
+  return (
+    <div className="v2-device-actionform__check">
+      <Checkbox
+        label={param.label}
+        checked={checked}
+        aria-describedby={[hintId, uncheckedId].filter(Boolean).join(' ') || undefined}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+      {hintId ? (
+        <span id={hintId} className="v2-device-actionform__hint">
+          {param.hint}
+        </span>
+      ) : null}
+      {uncheckedId ? (
+        <span id={uncheckedId} className="v2-device-actionform__hint">
+          {param.uncheckedHint}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
 /**
  * Asks for a command's inputs or confirmation. The confirm button says the verb ("Reboot", "Factory reset"), never
  * "Confirm": solid red for what can't be undone (the destructive group), the normal primary otherwise. Keep it
@@ -668,14 +718,39 @@ export function ActionDialog({
   const [confirmText, setConfirmText] = useState('');
   const formId = useId();
   const t = template;
+  // A ticked option the template dropped while the dialog was open (factory reset protection's clear option once the
+  // device no longer supports it): the command it confirmed is gone, so its value and the typed confirmation go too,
+  // and the dialog says why.
+  const paramKeys = (t.params ?? []).map((p) => p.key).join('\n');
+  const [shownParams, setShownParams] = useState({ keys: paramKeys, params: t.params });
+  const [withdrawn, setWithdrawn] = useState<string | null>(null);
+  if (shownParams.keys !== paramKeys) {
+    const gone = shownParams.params?.find(
+      (p) => p.kind === 'checkbox' && values[p.key] === 'true' && !t.params?.some((q) => q.key === p.key),
+    );
+    setShownParams({ keys: paramKeys, params: t.params });
+    if (gone) {
+      setValues((v) => Object.fromEntries(Object.entries(v).filter(([key]) => key !== gone.key)));
+      setConfirmText('');
+      setWithdrawn(gone.withdrawnHint ?? `${gone.label} is no longer offered. Confirm again.`);
+    } else if (withdrawn) {
+      // It came back: the warning no longer holds, and the choice is the operator's again, confirmed anew.
+      setWithdrawn(null);
+      setConfirmText('');
+    }
+  }
   const typeToConfirm = t.confirm === 'type-to-confirm';
   const canSend = typeToConfirm
     ? confirmText === 'WIPE'
     : !t.params?.some((p) => p.required && !values[p.key]);
   const hasInputs = (t.params?.length ?? 0) > 0 || typeToConfirm;
   const irreversible = t.group === 'destructive';
+  // Only the inputs shown now: one the template dropped while the dialog was open (factory reset protection's clear
+  // option once the device no longer supports it) must not reach the command.
   const submit = () => {
-    if (open && !busy && canSend) onSend(values);
+    if (!open || busy || !canSend) return;
+    const shown = new Set(t.params?.map((p) => p.key));
+    onSend(Object.fromEntries(Object.entries(values).filter(([key]) => shown.has(key))));
   };
 
   return (
@@ -715,8 +790,17 @@ export function ActionDialog({
             submit();
           }}
         >
-          {t.params?.map((p) => (
-            <Field key={p.key} label={p.label}>
+          {t.params?.map((p) =>
+            p.kind === 'checkbox' ? (
+              <CheckboxParam
+                key={p.key}
+                param={p}
+                idPrefix={`${formId}-${p.key}`}
+                checked={values[p.key] === 'true'}
+                onChange={(on) => setValues((v) => ({ ...v, [p.key]: on ? 'true' : '' }))}
+              />
+            ) : (
+            <Field key={p.key} label={p.label} help={p.hint}>
               <Input
                 type={p.kind === 'password' ? 'password' : p.kind === 'number' ? 'number' : 'text'}
                 autoComplete={p.kind === 'password' ? 'new-password' : 'off'}
@@ -726,7 +810,13 @@ export function ActionDialog({
                 onChange={(e) => setValues((v) => ({ ...v, [p.key]: e.target.value }))}
               />
             </Field>
-          ))}
+            ),
+          )}
+          {withdrawn ? (
+            <Callout tone="warn" icon={<IconWarning size={16} />}>
+              {withdrawn}
+            </Callout>
+          ) : null}
           {typeToConfirm ? (
             <Field
               label={

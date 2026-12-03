@@ -59,7 +59,7 @@ Most of these settings have three states:
 | Section | Settings |
 |---------|----------|
 | Network | **Wi-Fi settings**, **Wi-Fi radio** (agent 0.3.4), **Location services** (agent 0.5.0, Android 11 or later), **Bluetooth**, **Location reporting**, **Connectivity** (agent 0.4.0) |
-| Security | **Camera**, **USB storage**, **Screenshots**, **Factory reset**, **Safe Mode** |
+| Security | **Camera**, **USB storage**, **Screenshots**, **Factory reset**, **Factory reset protection** (Android 11 or later, Google Play services), **Safe Mode** |
 
 **Not managed doesn't undo a block.** Switching a setting from Block to Not managed leaves the device as it is,
 blocked included. To lift a block, set the setting to **Allow**. The exceptions:
@@ -73,6 +73,15 @@ blocked included. To lift a block, set the setting to **Allow**. The exceptions:
 whatever this setting says. **Allow** takes effect when kiosk ends ([Kiosk mode](KIOSK.md#while-a-device-is-in-kiosk)).
 A configuration applied in kiosk reports it as deferred. The result shown refreshes with the next configuration change,
 not when a device enters or leaves kiosk by itself. The console's Wipe still works.
+
+**Factory reset protection** (On) makes a device reset from recovery mode ask, during setup, for one of the Google
+accounts in **Settings → Factory reset protection**. Off clears it; Not managed leaves the device as it is. With no
+accounts in Settings, On sends nothing and devices keep the accounts they already applied: set Off to clear them. It
+needs Android 11 or later, Device Owner, Google Play services and this release's agent, and a Play Protect certified
+build to be enforced; a device without them is skipped and its page says so. It does not bring the device back under
+MDMesh ([design](factory-reset-protection.md)). The console's Factory reset keeps it unless you tick **Also clear
+factory reset protection** (offered for a device whose agent supports it), for a device you return or reuse. Pair it
+with **Factory reset** Block: a reset from Settings skips FRP.
 
 **Location reporting** (Do not track, Last known (passive), GPS (fresh fix)) sets what location MDMesh collects;
 **Connectivity** (Battery-saver, Always-on, or **—** for not managed) sets how the device keeps its live connection

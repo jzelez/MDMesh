@@ -14,6 +14,7 @@ export const CORE_SETTINGS = {
   updates: 'updates',
   agentRollout: 'agent-rollout',
   enrollment: 'enrollment',
+  resetProtection: 'reset-protection',
   appearance: 'appearance',
 } as const;
 
@@ -26,14 +27,14 @@ export function CoreSettingsProvider({ parts, children }: { parts: Record<CoreSe
   return <CoreSettingsParts.Provider value={parts}>{children}</CoreSettingsParts.Provider>;
 }
 
-function coreSection(key: CoreSection, title: string): SettingsSectionContribution {
+function coreSection(key: CoreSection, title: string, order: number = ORDER.settingsSection[key as keyof typeof ORDER.settingsSection]): SettingsSectionContribution {
   function CoreSectionBody() {
     return useContext(CoreSettingsParts)?.[key] ?? null;
   }
   return {
     slot: 'settings.section',
     id: CORE_SETTINGS[key],
-    order: ORDER.settingsSection[key],
+    order,
     title,
     component: coreComponent(CoreSectionBody),
   };
@@ -51,5 +52,10 @@ export const CORE_SETTINGS_SECTIONS: readonly SettingsSectionContribution[] = [
   coreSection('updates', 'Updates'),
   coreSection('agentRollout', 'Agent rollout'),
   coreSection('enrollment', 'Enrollment'),
+  // Between Enrollment and Appearance; not in ORDER, so the extension API (sdk/surface) is unchanged.
+  {
+    ...coreSection('resetProtection', 'Factory reset protection', ORDER.settingsSection.enrollment + 50),
+    requires: CORE_ACTION_ACCESS.resetProtection,
+  },
   coreSection('appearance', 'Appearance'),
 ];

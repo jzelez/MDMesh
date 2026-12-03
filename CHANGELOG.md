@@ -17,6 +17,12 @@ Upgrading
   block (it needs minisign) that runs it only when it matches the signed release manifest. From source,
   `./setup.sh --update` stops until you have ([UPGRADING.md](docs/UPGRADING.md#postgresql-18)).
 
+New
+- Factory reset protection: a device reset from recovery mode asks for one of your organization's Google accounts
+  before it can be set up. Set the accounts in Settings and turn it on per configuration; a factory reset from the
+  console can also clear it. Needs this release's agent, Android 11 or later and Google Play services
+  ([design](docs/factory-reset-protection.md)).
+
 Under the hood
 - CI: the end-to-end tests fail when a password, enrollment code, device secret, QR key or sign-in token they
   used shows up in the server's or the database's logs.

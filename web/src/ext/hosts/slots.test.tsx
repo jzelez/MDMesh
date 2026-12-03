@@ -80,9 +80,11 @@ describe('settings.section', () => {
     await settled();
     expect(navLinks()).toEqual([
       ['Account', '#account'], ['Server', '#server'], ['Updates', '#updates'], ['Agent rollout', '#agent-rollout'],
-      ['Enrollment', '#enrollment'], ['Appearance', '#appearance'],
+      ['Enrollment', '#enrollment'], ['Factory reset protection', '#reset-protection'], ['Appearance', '#appearance'],
     ]);
-    expect(sectionIds()).toEqual(['account', 'server', 'updates', 'agent-rollout', 'enrollment', 'appearance']);
+    expect(sectionIds()).toEqual([
+      'account', 'server', 'updates', 'agent-rollout', 'enrollment', 'reset-protection', 'appearance',
+    ]);
     expect(document.getElementById('account')?.getAttribute('aria-labelledby')).toBe('account-title');
   });
 

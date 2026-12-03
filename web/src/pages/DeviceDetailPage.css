@@ -175,6 +175,13 @@
   font-weight: var(--weight-medium);
   color: var(--text);
 }
+/* A quiet line about something the configuration asks for that this device doesn't take. */
+.v2 .v2-device-cfg__note {
+  max-width: 68ch;
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  color: var(--secondary);
+}
 .v2 .v2-device-cfg__outcomes {
   list-style: none;
   margin: 0;
@@ -378,6 +385,18 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+}
+/* A checkbox option (Factory reset's "Also clear factory reset protection"): its hint lines up with the label. */
+.v2 .v2-device-actionform__check {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.v2 .v2-device-actionform__hint {
+  padding-left: calc(var(--check) + var(--space-2));
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  color: var(--secondary);
 }
 
 /* ---- commands / events (Activity) ---- */

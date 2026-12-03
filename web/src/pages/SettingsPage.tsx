@@ -30,6 +30,7 @@ import { CORE_SETTINGS, CoreSettingsProvider } from '../ext/core/settings';
 import { useSettingsSections, type SectionMeta } from '../ext/hosts/SettingsSections';
 import { usePermission } from '../ext/permissions';
 import { rolloutActive, useActiveRollout, useConnection, type Connection } from './settings/hooks';
+import { ResetProtectionSection } from './settings/ResetProtectionSection';
 import { RolloutSection } from './settings/RolloutSection';
 import { UpdatesSection } from './settings/UpdatesSection';
 import { useWhatsNew } from '../whatsnew/WhatsNew';
@@ -338,6 +339,7 @@ export function SettingsPage() {
         </div>
       </Card>
     ),
+    resetProtection: <ResetProtectionSection id={S.resetProtection} />,
     appearance: (
       <Card id={S.appearance} aria-labelledby={`${S.appearance}-title`} padding="rows" className="v2-settings-card">
         <CardHeader title="Appearance" titleId={`${S.appearance}-title`} spacing={8} />

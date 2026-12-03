@@ -21,6 +21,17 @@ export interface ConfigStatus {
     focalX?: number;
     focalY?: number;
   } | null;
+  /**
+   * The configuration turns factory reset protection on (with accounts in Settings), but this device can't take it
+   * (no `policy.factoryResetProtection`): the server leaves it out, and the device still counts as in sync. Absent on
+   * older servers.
+   */
+  resetProtectionNotEnforced?: boolean;
+  /**
+   * The device's agent advertises `policy.factoryResetProtection`, so a wipe can clear it; older agents ignore that
+   * request. Absent on older servers.
+   */
+  resetProtectionSupported?: boolean;
 }
 
 export interface ConfigSyncSummary {

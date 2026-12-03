@@ -151,6 +151,8 @@ export interface ConfigStatus {
         focalX?: number;
         focalY?: number;
     } | null;
+    resetProtectionNotEnforced?: boolean;
+    resetProtectionSupported?: boolean;
 }
 
 // ---- api/configurations ----

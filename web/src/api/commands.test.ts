@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from './client';
-import { commandErrorText, isBulkForbidden } from './commands';
+import { ACTION_TEMPLATES, commandErrorText, isBulkForbidden } from './commands';
 
 describe('isBulkForbidden', () => {
   it('refuses what the server refuses in bulk, in any case', () => {
@@ -35,10 +35,39 @@ describe('commandErrorText', () => {
       'Wipe, passcode reset and app uninstall are sent from the device’s page only.',
     );
     expect(text('error.agent.device.unknown')).toBe('The server has no device with this number. It may have been deleted.');
+    expect(text('error.agent.command.resetProtectionUnsupported')).toBe(
+      'This device’s agent can’t clear factory reset protection. Untick “Also clear factory reset protection” to factory reset it with the protection kept.',
+    );
   });
 
   it('passes other messages through', () => {
     expect(commandErrorText(new Error('Network error'))).toBe('Network error');
     expect(commandErrorText('nope')).toBe('');
+  });
+});
+
+describe('Factory reset', () => {
+  const wipe = ACTION_TEMPLATES.find((t) => t.key === 'wipe')!;
+
+  it('asks whether to clear factory reset protection, unchecked, and keeps type-to-confirm', () => {
+    expect(wipe.confirm).toBe('type-to-confirm');
+    expect(wipe.params).toEqual([expect.objectContaining({ key: 'resetProtection', kind: 'checkbox' })]);
+  });
+
+  it('says, while unchecked, that setup is expected to ask for one of the accounts (not yet tried on a device)', () => {
+    expect(wipe.params?.[0].uncheckedHint).toContain('is expected to ask for one of the factory reset protection accounts');
+  });
+
+  it('sends no payload unchecked, as before: the device keeps the protection', () => {
+    expect(wipe.build?.({})).toEqual({ type: 'device.wipe', requiresCapability: 'device.wipe' });
+    expect(wipe.build?.({ resetProtection: '' })).toEqual({ type: 'device.wipe', requiresCapability: 'device.wipe' });
+  });
+
+  it('asks the agent to clear it when checked', () => {
+    expect(wipe.build?.({ resetProtection: 'true' })).toEqual({
+      type: 'device.wipe',
+      requiresCapability: 'device.wipe',
+      payload: '{"resetProtection":"clear"}',
+    });
   });
 });
